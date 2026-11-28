@@ -402,6 +402,7 @@ def select_one(
     *,
     help_text: str,
     technical_details: Sequence[str] = (),
+    intro_lines: Sequence[str] = (),
 ) -> T:
     """Choose one item with ten-row pagination and standard navigation."""
     if len(items) != len(labels):
@@ -412,6 +413,10 @@ def select_one(
     while True:
         clear_screen()
         print_menu_header(title)
+        for line in intro_lines:
+            print(line)
+        if intro_lines:
+            print()
         visible_items = page_items(items, page_index)
         visible_labels = page_items(labels, page_index)
         for index, label in enumerate(visible_labels, start=1):
@@ -433,6 +438,10 @@ def select_one(
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
             print_menu_header(f"{title} Help")
+            for line in intro_lines:
+                print(line)
+            if intro_lines:
+                print()
             print(help_text)
             print()
             pause_for_user()

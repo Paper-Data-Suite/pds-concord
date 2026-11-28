@@ -323,13 +323,7 @@ def _choose_activity_status(current: ActivitySummary) -> str:
         )
     )
     return select_one(
-        (
-            "Edit Activity Status\n"
-            f"Activity: {current.title}\n"
-            f"Class: {current.class_id}\n"
-            f"Activity ID: {current.activity_id}\n"
-            f"Current status: {current.status}"
-        ),
+        "Edit Activity Status",
         _ACTIVITY_STATUS_CHOICES,
         labels,
         help_text=(
@@ -339,6 +333,12 @@ def _choose_activity_status(current: ActivitySummary) -> str:
             "never proves returned evidence, Scores, Grades, or publication."
         ),
         technical_details=_activity_technical_lines(current),
+        intro_lines=(
+            f"Activity: {current.title}",
+            f"Class: {current.class_id}",
+            f"Activity ID: {current.activity_id}",
+            f"Current status: {current.status}",
+        ),
     )
 
 

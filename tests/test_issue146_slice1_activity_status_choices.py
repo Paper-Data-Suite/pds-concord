@@ -53,9 +53,14 @@ def test_status_chooser_exposes_only_native_values_and_current_context(
         *,
         help_text: str,
         technical_details: tuple[str, ...],
+        intro_lines: tuple[str, ...],
     ) -> str:
         assert "Snapshot: 7" in technical_details
         assert "Activity ID: activity-test" in technical_details
+        assert title == "Edit Activity Status"
+        for fragment in ("Discussion", "class-test", "activity-test", "draft"):
+            assert fragment in "\n".join(intro_lines)
+        assert all("Snapshot:" not in line for line in intro_lines)
         seen.append((title, items, labels, help_text))
         return "configured"
 
@@ -71,9 +76,7 @@ def test_status_chooser_exposes_only_native_values_and_current_context(
     )
     assert labels[0].endswith("[current]")
     assert all(not label.endswith("[current]") for label in labels[1:])
-    for fragment in ("Discussion", "class-test", "activity-test", "draft"):
-        assert fragment in title
-    assert "Snapshot:" not in title
+    assert title == "Edit Activity Status"
     assert "teacher decision" in help_text
     assert "not a new transition" in help_text
 
