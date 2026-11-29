@@ -40,6 +40,7 @@ from concord.menu_teacher_history import (
     teacher_recorded_instant,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -3809,9 +3810,9 @@ def launch_collect_work_menu(
     """Work with returned evidence without entering Review or scoring."""
     while True:
         clear_screen()
-        print_menu_header("Collect")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Collect", context_line=activity_context_label(activity.title)
+        )
         print("1. View returned work")
         print("2. Assemble returned work")
         print("3. Review attribution")
@@ -3828,7 +3829,9 @@ def launch_collect_work_menu(
         try:
             if navigation is ConcordMenuChoice.HELP:
                 clear_screen()
-                print_menu_header("Collect Help")
+                print_menu_header(
+                    "Collect Help", context_line=activity_context_label(activity.title)
+                )
                 print("Use Collect for work that has come back from students.")
                 print("Assembly joins returned pages into the intended work.")
                 print("Review attribution confirms straightforward proposals together.")
@@ -3889,9 +3892,9 @@ def launch_review_work_menu(
     """Review collected evidence without recording Scores."""
     while True:
         clear_screen()
-        print_menu_header("Review")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Review", context_line=activity_context_label(activity.title)
+        )
         print("1. Review collected work")
         print("2. Moderation")
         print("3. Score this work")
@@ -3904,7 +3907,9 @@ def launch_review_work_menu(
         try:
             if navigation is ConcordMenuChoice.HELP:
                 clear_screen()
-                print_menu_header("Review Help")
+                print_menu_header(
+                    "Review Help", context_line=activity_context_label(activity.title)
+                )
                 print("Review records explicit human evidence-readiness judgments.")
                 print(
                     "Moderation is a separate reliability and permitted-use decision."

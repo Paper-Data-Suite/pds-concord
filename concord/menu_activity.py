@@ -71,6 +71,7 @@ from concord.menu_scoring import (
 )
 from concord.menu_session import launch_session_menu
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     page_count,
     page_items,
@@ -941,9 +942,11 @@ def _edit_activity(activity: ActivitySummary, state: MenuSessionContext) -> None
             pause_for_user()
 
 
-def _task_help(title: str, lines: tuple[str, ...]) -> None:
+def _task_help(
+    title: str, lines: tuple[str, ...], *, context_line: str | None = None
+) -> None:
     clear_screen()
-    print_menu_header(f"{title} Help")
+    print_menu_header(f"{title} Help", context_line=context_line)
     for line in lines:
         print(line)
     print()
@@ -952,9 +955,7 @@ def _task_help(title: str, lines: tuple[str, ...]) -> None:
 
 def _task_header(title: str, activity: ActivitySummary) -> None:
     clear_screen()
-    print_menu_header(title)
-    print(f"Activity: {activity.title}")
-    print()
+    print_menu_header(title, context_line=activity_context_label(activity.title))
 
 
 def _launch_roles_and_responsibilities_menu(
@@ -976,6 +977,7 @@ def _launch_roles_and_responsibilities_menu(
                     "Roles describe who is serving in a classroom role.",
                     "Responsibilities describe what someone is expected to do.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -1013,6 +1015,7 @@ def launch_plan_menu(
                     "Set up sessions, student groups, classroom roles,",
                     "responsibilities, and assessment before recording Scores.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -1055,6 +1058,7 @@ def launch_prepare_menu(
                     "View what is ready without exposing routing or storage details.",
                     "Manage reusable Packets and Templates when needed.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -1196,16 +1200,22 @@ def launch_activity_context_menu(
     session_state = new_menu_session() if state is None else state
     while True:
         read_context = None
+        refreshed = False
         try:
             read_context = _load_activity_context(
                 activity.class_id,
                 activity.activity_id,
             )
             activity = activity_summary_from_context(read_context)
+            refreshed = True
         except ConcordWorkflowError:
             pass
         clear_screen()
-        print_menu_header(f"Activity: {activity.title}")
+        context_line = activity_context_label(activity.title)
+        print_menu_header("Activity Tasks", context_line=context_line)
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         try:
             if read_context is None:
                 loaded_attention = inspect_activity_attention(
@@ -1250,6 +1260,7 @@ def launch_activity_context_menu(
                     "Share results deliberately.",
                     "Advanced tools preserve exact record-level operations.",
                 ),
+                context_line=context_line if refreshed else "Activity context unverified",
             )
         elif navigation is NavigationChoice.BACK:
             return

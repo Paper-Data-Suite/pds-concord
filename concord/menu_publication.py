@@ -64,6 +64,7 @@ from concord.menu_student_feedback import (
     launch_student_feedback_distribution_menu,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -890,9 +891,9 @@ def launch_share_results_menu(
     """Open the focused teacher-facing result-sharing surface."""
     while True:
         clear_screen()
-        print_menu_header("Share")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Share", context_line=activity_context_label(activity.title)
+        )
         print("1. Set up sharing")
         print("2. Review what will be shared")
         print("3. Share results")

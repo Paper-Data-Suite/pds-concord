@@ -64,6 +64,18 @@ def _core_header_module() -> tuple[ModuleType | None, str | None]:
     return renderer, None
 
 
+def activity_context_label(title: str) -> str:
+    """Select a compact display hint from an already selected Activity title.
+
+    This is caller content selection, not a terminal renderer or a freshness
+    check. Do not promote multiline, nonprinting or blank record text into
+    a header, including on the pre-contract presentation path.
+    """
+    if not title.strip() or not title.isprintable() or len(title) > 120:
+        return "Activity label unavailable"
+    return f"Activity: {title}"
+
+
 def print_menu_header(
     title: str | None = None, *, context_line: str | None = None
 ) -> None:

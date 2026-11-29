@@ -77,6 +77,7 @@ from concord.menu_teacher_history import (
     teacher_recorded_instant,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -3696,14 +3697,18 @@ def launch_score_menu(
     """Record, inspect, or revise explicit teacher Score judgments."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Score")
-        print(f"Activity: {activity.title}")
-        print()
+        context_line = activity_context_label(activity.title)
+        print_menu_header("Score", context_line=context_line)
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print("1. Record a Score")
         print("2. View Scores")
         print("3. Revise a Score")
@@ -3716,7 +3721,10 @@ def launch_score_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Score Help")
+            print_menu_header(
+                "Score Help",
+                context_line=context_line if refreshed else "Activity context unverified",
+            )
             print("Record explicit teacher-approved judgments here.")
             print("Assessment criteria and scales are configured under Plan.")
             print("Concord never infers a Score from evidence.")
