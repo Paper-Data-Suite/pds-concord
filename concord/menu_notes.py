@@ -169,7 +169,8 @@ class NotesBoundary:
             result.exit is c.TeacherMenuExit.MAIN_MENU
             or not same_workspace
             or not safe_scopes
-            or durability in (
+            or durability
+            in (
                 c.TeacherDurability.PARTIAL,
                 c.TeacherDurability.INDETERMINATE,
             )
@@ -196,10 +197,9 @@ def notes_boundary() -> NotesBoundary | None:
         print("Shared Notes unavailable: Core contract import failed.")
         return None
     declare = getattr(contract, "get_teacher_experience_capabilities", None)
-    if (
-        getattr(contract, "TEACHER_EXPERIENCE_CONTRACT_VERSION", None) != "1"
-        or not callable(declare)
-    ):
+    if getattr(
+        contract, "TEACHER_EXPERIENCE_CONTRACT_VERSION", None
+    ) != "1" or not callable(declare):
         print("Shared Notes unavailable: unsupported Core contract.")
         return None
     declared = declare()

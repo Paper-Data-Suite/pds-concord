@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from types import ModuleType
@@ -56,7 +57,14 @@ def _records(root: Path):
 
 
 def _activity(root: Path):
-    write_class_metadata_for_class(root, create_class_metadata("class-1", "2026-2027"))
+    write_class_metadata_for_class(
+        root,
+        create_class_metadata(
+            "class-1",
+            "2026-2027",
+            created_at=datetime(2026, 9, 21, tzinfo=timezone.utc),
+        ),
+    )
     create_activity_context(
         CreateActivityContextRequest(
             class_id="class-1",
