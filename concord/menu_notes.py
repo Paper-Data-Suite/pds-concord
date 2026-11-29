@@ -157,7 +157,9 @@ class NotesBoundary:
             same_workspace = False
         safe_scopes = result.change_scopes.issubset({c.TeacherChangeScope.NOTES})
         if not same_workspace or not safe_scopes:
-            messages.append("Workspace or classroom context changed. Reopen the Activity.")
+            messages.append(
+                "Workspace or classroom context changed. Reopen the Activity."
+            )
         if messages:
             show_result("Notes & Tasks Result", tuple(messages))
 
@@ -183,7 +185,10 @@ def notes_boundary() -> NotesBoundary | None:
     try:
         contract = import_module("pds_core.teacher_experience")
     except ModuleNotFoundError as error:
-        if error.name == "pds_core.teacher_experience" and version("pds-core") == "0.6.6":
+        if (
+            error.name == "pds_core.teacher_experience"
+            and version("pds-core") == "0.6.6"
+        ):
             return None
         print("Shared Notes unavailable: Core contract import failed.")
         return None
