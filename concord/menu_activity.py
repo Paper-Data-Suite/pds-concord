@@ -184,8 +184,9 @@ def _print_summary(activity: ActivitySummary) -> None:
     feedback = ""
     while True:
         clear_screen()
-        print_menu_header("Activity Summary")
-        print(f"Activity: {summary.title}")
+        print_menu_header(
+            "Activity Summary", context_line=activity_context_label(summary.title)
+        )
         print(f"Class: {summary.class_id}")
         print(f"Activity ID: {summary.activity_id}")
         print(f"Status: {summary.status}")
@@ -906,9 +907,9 @@ def _update_activity_field(
 def _edit_activity(activity: ActivitySummary, state: MenuSessionContext) -> None:
     while True:
         clear_screen()
-        print_menu_header("Edit Activity")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Edit Activity", context_line=activity_context_label(activity.title)
+        )
         print("1. Title")
         print("2. Description")
         print("3. Status")
@@ -1133,13 +1134,19 @@ def launch_advanced_open_activity_tools_menu(
 ) -> None:
     """Preserve the pre-#66 exact opened-Activity tools."""
     while True:
+        refreshed = False
         try:
             activity = show_activity(activity.class_id, activity.activity_id).summary
+            refreshed = True
         except ConcordWorkflowError:
             pass
         clear_screen()
-        print_menu_header("Advanced Activity Tools")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Advanced Activity Tools",
+            context_line=activity_context_label(activity.title),
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
         print(f"Class: {activity.class_id}")
         print(f"Status: {activity.status}")
         print()

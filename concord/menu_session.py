@@ -24,6 +24,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -368,9 +369,9 @@ def launch_session_menu(activity: ActivitySummary, state: MenuSessionContext) ->
     """Manage Sessions for one open Activity."""
     while True:
         clear_screen()
-        print_menu_header("Sessions")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Sessions", context_line=activity_context_label(activity.title)
+        )
         print("1. List Sessions")
         print("2. Add a Session")
         print("3. Edit a Session")
@@ -380,7 +381,9 @@ def launch_session_menu(activity: ActivitySummary, state: MenuSessionContext) ->
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Session Help")
+            print_menu_header(
+                "Session Help", context_line=activity_context_label(activity.title)
+            )
             print(
                 "Sessions preserve the time/context boundaries of collaboration work."
             )

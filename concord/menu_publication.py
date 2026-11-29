@@ -750,9 +750,9 @@ def _sharing_setup_status(activity: ActivitySummary) -> None:
 def _launch_sharing_setup_menu(activity: ActivitySummary) -> None:
     while True:
         clear_screen()
-        print_menu_header("Set Up Sharing")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Set Up Sharing", context_line=activity_context_label(activity.title)
+        )
         print("1. View sharing setup")
         print("2. Set up this Activity for sharing")
         print("3. Update sharing setup")
@@ -951,8 +951,9 @@ def launch_publication_menu(
     """Open the deliberate Activity-scoped Academic Publication surface."""
     while True:
         clear_screen()
-        print_menu_header("Academic Publication")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Academic Publication", context_line=activity_context_label(activity.title)
+        )
         print(f"Class: {activity.class_id}")
         print()
         print("1. Registration status")

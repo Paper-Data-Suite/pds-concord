@@ -3543,9 +3543,9 @@ def _print_attribution_review(
     review: ArtifactAttributionReview,
 ) -> None:
     clear_screen()
-    print_menu_header("Review Attribution")
-    print(f"Activity: {activity.title}")
-    print()
+    print_menu_header(
+        "Review Attribution", context_line=activity_context_label(activity.title)
+    )
     print("Needs confirmation:")
     print(f"  Authors: {len(review.candidate_author_ids)}")
     print(f"  Subjects: {len(review.candidate_subject_ids)}")
@@ -3951,9 +3951,9 @@ def launch_artifact_page_menu(
 ) -> None:
     while True:
         clear_screen()
-        print_menu_header("Artifact Pages")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Artifact Pages", context_line=activity_context_label(activity.title)
+        )
         print("1. Prepare Artifact Pages")
         print("2. List / inspect Artifact Pages")
         print("3. Render prepared pages")

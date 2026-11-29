@@ -3653,14 +3653,19 @@ def launch_assessment_setup_menu(
     """Configure how an Activity will be assessed without recording Scores."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Assessment Setup")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Assessment Setup", context_line=activity_context_label(activity.title)
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print("1. Use saved assessment setup")
         print("2. Criteria")
         print("3. Scoring scales")
@@ -3762,13 +3767,19 @@ def launch_scoring_menu(
     """Open the teacher-facing Criterion, Scale, and Score surface."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Scoring")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Scoring", context_line=activity_context_label(activity.title)
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print(f"Orientation: {activity.scoring_orientation}")
         print()
         print("1. Use Saved Scoring Setup")

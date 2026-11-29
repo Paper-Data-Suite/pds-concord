@@ -35,6 +35,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -553,9 +554,7 @@ def launch_role_menu(activity: ActivitySummary, state: MenuSessionContext) -> No
     """Manage contextual Role Assignments for one Activity."""
     while True:
         clear_screen()
-        print_menu_header("Roles")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header("Roles", context_line=activity_context_label(activity.title))
         print("1. List Roles")
         print("2. Assign a Role")
         print("3. End a Role")
@@ -567,7 +566,9 @@ def launch_role_menu(activity: ActivitySummary, state: MenuSessionContext) -> No
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Role Help")
+            print_menu_header(
+                "Role Help", context_line=activity_context_label(activity.title)
+            )
             print(
                 "Roles record an assignment, not proof of contribution or authorship."
             )

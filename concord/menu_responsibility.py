@@ -35,6 +35,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -536,9 +537,9 @@ def launch_responsibility_menu(
     """Manage Responsibility Assignments for one Activity."""
     while True:
         clear_screen()
-        print_menu_header("Responsibilities")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Responsibilities", context_line=activity_context_label(activity.title)
+        )
         print("1. List Responsibilities")
         print("2. Assign a Responsibility")
         print("3. End a Responsibility")
@@ -550,7 +551,10 @@ def launch_responsibility_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Responsibility Help")
+            print_menu_header(
+                "Responsibility Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Responsibilities record expected work, not proof it was fulfilled.")
             print()
             pause_for_user()

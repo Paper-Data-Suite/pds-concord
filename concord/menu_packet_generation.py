@@ -34,6 +34,7 @@ from concord.menu_teacher_history import (
     teacher_recorded_instant,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -97,9 +98,10 @@ def launch_packet_generation_menu(
     """Run the Activity-specific Packet generation and recovery menu."""
     while True:
         clear_screen()
-        print_menu_header("Prepare / Generate Packet")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Prepare / Generate Packet",
+            context_line=activity_context_label(activity.title),
+        )
         print("1. Preview and generate a Packet")
         print("2. List generated Packet Instances")
         print("3. Inspect a Packet Instance")
@@ -113,7 +115,7 @@ def launch_packet_generation_menu(
         choice = input("Select an option: ").strip()
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
-            _help()
+            _help(activity)
         elif navigation is NavigationChoice.BACK:
             return
         elif choice == "1":
@@ -137,16 +139,19 @@ def launch_packet_generation_menu(
             pause_for_user()
 
 
-def _help() -> None:
+def _help(activity: ActivitySummary) -> None:
     clear_screen()
-    print_menu_header("Packet Generation Help")
+    print_menu_header(
+        "Packet Generation Help", context_line=activity_context_label(activity.title)
+    )
     print("Choose one exact active Packet Version and one explicit Session.")
     print("Concord resolves audience targets before any generation state is written.")
     print(
         "Relationship-aware peer review asks you to assign each reviewed "
         "Student or Group explicitly."
     )
-    print("The preview shows exact counts, diagnostics, and a review digest.")
+    print("The preview shows exact counts and diagnostics.")
+    print("Technical Details shows the review digest.")
     print("Type GENERATE only after reviewing the resolved generation.")
     print("A retry reuses durable Packet, Artifact, Page, and route identities.")
     print("Use complete-generation render/reprint for the ordinary class-set workflow.")
@@ -996,8 +1001,9 @@ def launch_prepared_materials_menu(
         ready_count = sum(1 for item in items if item.generation_status == "generated")
         attention_count = len(items) - ready_count
         clear_screen()
-        print_menu_header("Prepared Materials")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Prepared Materials", context_line=activity_context_label(activity.title)
+        )
         print(f"Ready to print: {ready_count}")
         if attention_count:
             print(f"Need attention: {attention_count}")
@@ -1012,7 +1018,10 @@ def launch_prepared_materials_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Prepared Materials Help")
+            print_menu_header(
+                "Prepared Materials Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Open verifies current Concord output state before launching it.")
             print("Open does not render, reprint, repair, or record viewed state.")
             print("Use Render / reprint when an output is missing or must be rebuilt.")

@@ -37,6 +37,7 @@ from concord.menu_saved_groupings import launch_saved_groupings_menu
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_teacher_history import distinguish_equal_labels
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -681,9 +682,10 @@ def launch_direct_group_menu(
     """Manage canonical Activity-specific Groups and Memberships."""
     while True:
         clear_screen()
-        print_menu_header("Groups and Participants")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Groups and Participants",
+            context_line=activity_context_label(activity.title),
+        )
         print("1. List Groups")
         print("2. Create a Group")
         print("3. Edit a Group")
@@ -698,7 +700,9 @@ def launch_direct_group_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Group Help")
+            print_menu_header(
+                "Group Help", context_line=activity_context_label(activity.title)
+            )
             print(
                 "Groups are Activity-specific; students remain Core roster identities."
             )
@@ -732,9 +736,10 @@ def launch_group_menu(activity: ActivitySummary, state: MenuSessionContext) -> N
     """Choose planning proposals or direct canonical Group management."""
     while True:
         clear_screen()
-        print_menu_header("Groups and Participants")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Groups and Participants",
+            context_line=activity_context_label(activity.title),
+        )
         print("1. Plan groups")
         print("2. Manage Groups and Memberships")
         print("3. Saved class groupings")
@@ -744,7 +749,10 @@ def launch_group_menu(activity: ActivitySummary, state: MenuSessionContext) -> N
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Groups and Participants Help")
+            print_menu_header(
+                "Groups and Participants Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Plan groups creates or edits GroupPlan proposals.")
             print(
                 "Manage Groups and Memberships edits canonical classroom "

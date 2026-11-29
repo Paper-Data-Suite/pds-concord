@@ -40,6 +40,7 @@ from concord.menu_session import launch_session_menu
 from concord.menu_standards_context import standards_for_activity
 from concord.menu_template import launch_template_library_menu
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -905,9 +906,10 @@ def _offer_after_creation(
     """Acknowledge the durable Activity without forcing later setup writes."""
     while True:
         clear_screen()
-        print_menu_header("Classroom Activity Created")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Classroom Activity Created",
+            context_line=activity_context_label(activity.title),
+        )
         print("Your confirmed work is saved.")
         if copied:
             print("This target Activity has its own first planned Session.")
@@ -927,7 +929,10 @@ def _offer_after_creation(
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Classroom Activity Created Help")
+            print_menu_header(
+                "Classroom Activity Created Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Continue setup works through the remaining classroom decisions.")
             print("Finish for now keeps the Activity exactly as it is.")
             print("You can return through Continue setup for an Activity.")
@@ -1050,8 +1055,9 @@ def _status_group(
 
 
 def _print_setup(summary: GuidedActivitySetup) -> None:
-    print_menu_header("Continue Classroom Setup")
-    print(f"Activity: {summary.title}")
+    print_menu_header(
+        "Continue Classroom Setup", context_line=activity_context_label(summary.title)
+    )
     print(f"Class: {summary.class_id}")
     print()
     statuses: tuple[SetupStatus, ...] = (
@@ -1069,9 +1075,10 @@ def _print_setup(summary: GuidedActivitySetup) -> None:
 def _launch_assignments(activity: ActivitySummary, state: MenuSessionContext) -> None:
     while True:
         clear_screen()
-        print_menu_header("Roles and Responsibilities")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Roles and Responsibilities",
+            context_line=activity_context_label(activity.title),
+        )
         print("1. Who has which role?")
         print("2. What does each person need to do?")
         print("3. Decide later")
@@ -1081,7 +1088,10 @@ def _launch_assignments(activity: ActivitySummary, state: MenuSessionContext) ->
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Roles and Responsibilities Help")
+            print_menu_header(
+                "Roles and Responsibilities Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Roles describe a student's function in the activity.")
             print("Responsibilities describe what a person or group needs to do.")
             print()
@@ -1315,9 +1325,9 @@ def _manage_saved_materials(state: MenuSessionContext) -> None:
 def _launch_materials(activity: ActivitySummary, state: MenuSessionContext) -> None:
     while True:
         clear_screen()
-        print_menu_header("Classroom Materials")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Classroom Materials", context_line=activity_context_label(activity.title)
+        )
         print("1. Use a saved Packet")
         print("2. Start with a saved Template")
         print("3. Manage saved materials")
@@ -1328,7 +1338,10 @@ def _launch_materials(activity: ActivitySummary, state: MenuSessionContext) -> N
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Classroom Materials Help")
+            print_menu_header(
+                "Classroom Materials Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("A saved Packet is ready to prepare for this Activity.")
             print("A saved Template can become a reusable one-part Packet first.")
             print("Preparing classroom copies always keeps its own review step.")
@@ -1374,9 +1387,9 @@ def launch_manage_saved_materials_menu(state: MenuSessionContext) -> None:
 def _launch_groups(activity: ActivitySummary, state: MenuSessionContext) -> None:
     while True:
         clear_screen()
-        print_menu_header("Student Groups")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Student Groups", context_line=activity_context_label(activity.title)
+        )
         if activity.group_count:
             print(f"Current groups: {activity.group_count}")
             print()
@@ -1396,7 +1409,10 @@ def _launch_groups(activity: ActivitySummary, state: MenuSessionContext) -> None
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Student Groups Help")
+            print_menu_header(
+                "Student Groups Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Create groups directly when you already know the arrangement.")
             print("A group plan lets you prepare and review an arrangement first.")
             print("A plan never becomes classroom group state without approval.")
@@ -1439,8 +1455,9 @@ def _launch_assessment(activity: ActivitySummary, state: MenuSessionContext) -> 
         return
     while True:
         clear_screen()
-        print_menu_header("Assessment")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Assessment", context_line=activity_context_label(activity.title)
+        )
         print(f"Approach: {scoring_orientation_label(activity.scoring_orientation)}")
         print()
         print("1. Set up or change assessment")
@@ -1451,7 +1468,9 @@ def _launch_assessment(activity: ActivitySummary, state: MenuSessionContext) -> 
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Assessment Help")
+            print_menu_header(
+                "Assessment Help", context_line=activity_context_label(activity.title)
+            )
             print("Set up criteria and a scoring scale for this Activity.")
             print("Saved assessment setups remain reusable starting points.")
             print("No Score is created during Activity setup.")
@@ -1475,9 +1494,9 @@ def _choose_setup_area(summary: GuidedActivitySetup) -> str | None:
     )
     while True:
         clear_screen()
-        print_menu_header("Choose a Setup Area")
-        print(f"Activity: {summary.title}")
-        print()
+        print_menu_header(
+            "Choose a Setup Area", context_line=activity_context_label(summary.title)
+        )
         for index, item in enumerate(areas, start=1):
             print(f"{index}. {item.label} — {setup_status_label(item.status)}")
         print("6. Finish for now")
@@ -1487,7 +1506,10 @@ def _choose_setup_area(summary: GuidedActivitySetup) -> str | None:
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Choose a Setup Area Help")
+            print_menu_header(
+                "Choose a Setup Area Help",
+                context_line=activity_context_label(summary.title),
+            )
             print("Choose only the part of classroom setup you want to work on.")
             print("Confirmed work in other areas remains unchanged.")
             print()
@@ -1528,8 +1550,9 @@ def _review_setup(
     """Return True when the teacher chooses to finish setup for now."""
     while True:
         clear_screen()
-        print_menu_header("Review Classroom Setup")
-        print(f"Activity: {setup.title}")
+        print_menu_header(
+            "Review Classroom Setup", context_line=activity_context_label(setup.title)
+        )
         print(f"Class: {setup.class_id}")
         print()
         for area in setup.areas:
