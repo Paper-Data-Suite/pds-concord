@@ -891,9 +891,7 @@ def launch_share_results_menu(
     """Open the focused teacher-facing result-sharing surface."""
     while True:
         clear_screen()
-        print_menu_header(
-            "Share", context_line=activity_context_label(activity.title)
-        )
+        print_menu_header("Share", context_line=activity_context_label(activity.title))
         print("1. Set up sharing")
         print("2. Review what will be shared")
         print("3. Share results")

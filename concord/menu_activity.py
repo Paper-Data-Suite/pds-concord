@@ -1260,7 +1260,9 @@ def launch_activity_context_menu(
                     "Share results deliberately.",
                     "Advanced tools preserve exact record-level operations.",
                 ),
-                context_line=context_line if refreshed else "Activity context unverified",
+                context_line=(
+                    context_line if refreshed else "Activity context unverified"
+                ),
             )
         elif navigation is NavigationChoice.BACK:
             return

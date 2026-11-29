@@ -3723,7 +3723,9 @@ def launch_score_menu(
             clear_screen()
             print_menu_header(
                 "Score Help",
-                context_line=context_line if refreshed else "Activity context unverified",
+                context_line=(
+                    context_line if refreshed else "Activity context unverified"
+                ),
             )
             print("Record explicit teacher-approved judgments here.")
             print("Assessment criteria and scales are configured under Plan.")

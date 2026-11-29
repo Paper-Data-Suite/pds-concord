@@ -3810,9 +3810,7 @@ def launch_collect_work_menu(
     """Work with returned evidence without entering Review or scoring."""
     while True:
         clear_screen()
-        print_menu_header(
-            "Collect", context_line=activity_context_label(activity.title)
-        )
+        print_menu_header("Collect", context_line=activity_context_label(activity.title))
         print("1. View returned work")
         print("2. Assemble returned work")
         print("3. Review attribution")
@@ -3892,9 +3890,7 @@ def launch_review_work_menu(
     """Review collected evidence without recording Scores."""
     while True:
         clear_screen()
-        print_menu_header(
-            "Review", context_line=activity_context_label(activity.title)
-        )
+        print_menu_header("Review", context_line=activity_context_label(activity.title))
         print("1. Review collected work")
         print("2. Moderation")
         print("3. Score this work")
