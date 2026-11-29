@@ -15,6 +15,7 @@ from concord.menu_navigation import (
     navigation_hint_with_help,
     parse_menu_navigation,
 )
+from concord.menu_notes import notes_boundary
 from concord.menu_packet import launch_packet_library_menu
 from concord.menu_presets import launch_preset_library_menu
 from concord.menu_scan import launch_scan_routing_menu
@@ -54,9 +55,12 @@ def _main_menu_once(state: MenuSessionContext) -> bool:
     print("6. Packet Library")
     print("7. Reusable Presets")
     print("8. Teacher Settings — attribution")
+    notes = notes_boundary()
     print_navigation(back=False, main_menu=False)
     print()
     choice = input("Select an option: ").strip()
+    if notes is not None and notes.handle(choice, state):
+        return True
     navigation = parse_menu_navigation(
         choice,
         allow_back=False,

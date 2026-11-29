@@ -40,6 +40,7 @@ from concord.menu_navigation import (
     navigation_hint_with_help,
     parse_menu_navigation,
 )
+from concord.menu_notes import notes_boundary
 from concord.menu_packet_generation import (
     launch_packet_generation_menu,
     launch_prepared_materials_menu,
@@ -113,6 +114,7 @@ from concord.workflows.activity_attention import (
     inspect_activity_attention,
 )
 from concord.workflows.activity_read import activity_summary_from_context
+from concord.workflows.context import require_core_class
 from concord.workflows.models import UNSET, OptionalTextUpdate, TextUpdate
 
 _ACTIVITY_TYPES = ("socratic_seminar", "laboratory", "project")
@@ -1251,9 +1253,39 @@ def launch_activity_context_menu(
         print("D. All attention categories (read-only)")
         if attention is not None and attention.next_item is not None:
             print("A. Open next action")
+        notes = notes_boundary() if refreshed and read_context is not None else None
         print_navigation()
         print()
         choice = input("Select an option: ").strip()
+        if (
+            notes is not None
+            and read_context is not None
+            and notes.handle(
+                choice,
+                session_state,
+                expected_root=read_context.root,
+                class_id=activity.class_id,
+                activity_id=activity.activity_id,
+            )
+        ):
+            # No pending student, Score, roster or Standards selection exists
+            # here. Reload the exact Activity and class; downstream actions
+            # must acquire their own current authority and reviewed state.
+            try:
+                current = _load_activity_context(
+                    activity.class_id, activity.activity_id
+                )
+                if current.root != read_context.root:
+                    raise ConcordWorkflowError("Workspace changed.")
+                require_core_class(current.root, activity.class_id)
+                activity = activity_summary_from_context(current)
+            except (ConcordWorkflowError, WorkspaceRootError):
+                show_result(
+                    "Activity Context",
+                    ("Activity context is no longer available. Reopen the Activity.",),
+                )
+                return
+            continue
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             _task_help(
