@@ -84,7 +84,10 @@ from concord.standards_display import (
     resolve_profile_display,
     resolve_standard_display,
 )
-from concord.storage_errors import ConcordStoragePartialSuccessError
+from concord.storage_errors import (
+    ConcordStorageError,
+    ConcordStoragePartialSuccessError,
+)
 from concord.workflows import (
     ActivitySummary,
     ClassSummary,
@@ -1279,7 +1282,7 @@ def launch_activity_context_menu(
                     raise ConcordWorkflowError("Workspace changed.")
                 require_core_class(current.root, activity.class_id)
                 activity = activity_summary_from_context(current)
-            except (ConcordWorkflowError, WorkspaceRootError):
+            except (ConcordWorkflowError, ConcordStorageError, WorkspaceRootError):
                 show_result(
                     "Activity Context",
                     ("Activity context is no longer available. Reopen the Activity.",),

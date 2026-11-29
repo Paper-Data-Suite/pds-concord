@@ -73,6 +73,7 @@ class NotesBoundary:
                 caller_application="Concord",
                 return_token=uuid4().hex,
                 context=self.context.TeacherContextHint(
+                    workspace_root=root,
                     class_id=class_id,
                     work=work,
                     display_label=(
@@ -91,13 +92,26 @@ class NotesBoundary:
             )
             raise ReturnToMainMenu from None
 
-        # Leave workspace_root unset: Core follows the active selection and
-        # detects selection changes during the call. The caller compares its
-        # own pre/post selection; a token is not authority.
+        # Pin exactly the caller's resolved active workspace. This prevents
+        # a selection change between handoff and Core opening the menu from
+        # redirecting an Activity-associated save to another workspace.
+        # Recheck caller selection around input and again after the return.
+        # The public Core menu still owns cancellation and persistence.
+        def read_line() -> str:
+            try:
+                if resolve_workspace_root() != root:
+                    raise EOFError
+                value = input()
+                if resolve_workspace_root() != root:
+                    raise EOFError
+            except WorkspaceRootError:
+                raise EOFError from None
+            return value
+
         try:
             result = self.menus.run_notes_tasks_menu(
                 request,
-                read_line=input,
+                read_line=read_line,
                 output=sys.stdout,
                 error_output=sys.stderr,
                 interactive=True,
@@ -131,9 +145,14 @@ class NotesBoundary:
             raise ReturnToMainMenu
 
         durability = result.durability
+        safe_scopes = result.change_scopes.issubset({c.TeacherChangeScope.NOTES})
         messages: list[str] = []
         if durability is c.TeacherDurability.COMMITTED:
-            messages.append("Core confirms that Notes changes were saved.")
+            messages.append(
+                "Core confirms that Notes changes were saved."
+                if safe_scopes
+                else "Core reports a committed change outside Notes."
+            )
         elif durability is c.TeacherDurability.PARTIAL:
             messages.append(
                 "Core reports partial success. Inspect Notes before retrying."
@@ -155,7 +174,6 @@ class NotesBoundary:
             same_workspace = resolve_workspace_root() == root
         except WorkspaceRootError:
             same_workspace = False
-        safe_scopes = result.change_scopes.issubset({c.TeacherChangeScope.NOTES})
         if not same_workspace or not safe_scopes:
             messages.append(
                 "Workspace or classroom context changed. Reopen the Activity."

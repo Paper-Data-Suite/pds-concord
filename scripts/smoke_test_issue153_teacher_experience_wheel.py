@@ -19,9 +19,7 @@ def smoke(concord_wheel: Path, core_wheel: Path) -> None:
     concord_wheel = concord_wheel.resolve(strict=True)
     core_wheel = core_wheel.resolve(strict=True)
     verifier = ROOT / "scripts" / "verify_core_wheel.py"
-    subprocess.run(
-        [sys.executable, str(verifier), str(core_wheel)], check=True
-    )
+    subprocess.run([sys.executable, str(verifier), str(core_wheel)], check=True)
     with tempfile.TemporaryDirectory(prefix="concord153-installed-") as raw:
         work = Path(raw).resolve()
         environment = work / "venv"
@@ -48,8 +46,12 @@ def smoke(concord_wheel: Path, core_wheel: Path) -> None:
         )
         commands = (
             [
-                str(python), "-m", "pip", "install",
-                str(core_wheel), str(concord_wheel),
+                str(python),
+                "-m",
+                "pip",
+                "install",
+                str(core_wheel),
+                str(concord_wheel),
             ],
             [str(python), "-m", "pip", "check"],
             [str(python), "-I", str(verifier), str(core_wheel), "--installed"],
@@ -132,7 +134,9 @@ def _stage() -> str:
             state = MenuSessionContext(actor=actor)
             with patch(
                 "builtins.input",
-                side_effect=(":notes", "1", "1", "y", "wheel idea", ":save", "b", "", "b"),
+                side_effect=(
+                    ":notes", "1", "1", "y", "wheel idea", ":save", "b", "", "b",
+                ),
             ):
                 menu_activity.launch_activity_context_menu(activity, state)
             records = list_notes(root)
@@ -141,7 +145,10 @@ def _stage() -> str:
             assert records[0].context.work_id == "activity-1"
             assert show_activity("class-1", "activity-1").summary == activity
             assert state.actor is None
-            with patch("builtins.input", side_effect=(":notes", "1", "1", "discard", ":cancel", "b")):
+            with patch(
+                "builtins.input",
+                side_effect=(":notes", "1", "1", "discard", ":cancel", "b"),
+            ):
                 assert menu._main_menu_once(state)
             assert list_notes(root) == records
             print("QUALIFIED: #153 installed Core 0.6.7 Notes round trip")

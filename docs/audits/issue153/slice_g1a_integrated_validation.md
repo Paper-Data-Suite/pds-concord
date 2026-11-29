@@ -51,3 +51,25 @@ A1 final prompt inventory, remaining C/D/E matrix reconciliation,
 independent review, full local canonical validation and 16 CI jobs
 are outstanding. G1a is a candidate, not final issue acceptance.
 No merge, tag, dependency change, or release authorization.
+
+
+## G1a return-handling review
+
+The initial F gate established actual Core round trips, not every typed
+return permutation. The follow-up G1a candidate pins exactly the caller's
+resolved active workspace in the public request and revalidates active
+selection around input. This closes a startup window in which Core could
+otherwise resolve a different workspace after the caller supplied its
+Activity context. Core still owns cancellation and Notes writes; no
+locking, synchronization, replacement parser or Notes store is added.
+This is not a guarantee against arbitrary external filesystem races.
+A committed non-Notes scope is reported as such (not as a Notes save);
+storage-read failure after Notes discards the Activity instead of leaking
+a raw error or restoring a stale selection.
+
+Eleven additional tests: seven actual public typed-result consumer
+witnesses, two unverified-return consumer witnesses, an actual Core
+workspace switch at the save boundary, and an actual Notes return with
+injected caller storage-read failure. Consumer witnesses inject only
+the callable boundary, not Core's records or services. These are
+pending qualification; the original 22 F cases remain required.

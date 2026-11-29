@@ -22,6 +22,7 @@ import concord.menu_notes as notes
 from concord.menu_context import MenuSessionContext
 from concord.menu_navigation import QuitPDS, ReturnToMainMenu
 from concord.menu_prompts import confirm_write, prompt_text
+from concord.storage_errors import ConcordStorageReadError
 from concord.workflows import (
     CreateActivityContextRequest,
     WorkflowActor,
@@ -249,3 +250,144 @@ def test_real_unavailable_workspace_has_no_hidden_write(
     assert menu._main_menu_once(MenuSessionContext())
     assert not missing.exists()
     assert "reported a failure" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("exit_name", "durability", "scopes", "expected", "notice"),
+    (
+        ("BACK", "NO_CHANGE", (), None, ""),
+        ("BACK", "PARTIAL", ("NOTES",), ReturnToMainMenu, "partial success"),
+        ("BACK", "INDETERMINATE", ("NOTES",), ReturnToMainMenu, "uncertain"),
+        ("BACK", "COMMITTED", ("ROSTER",), ReturnToMainMenu, "outside Notes"),
+        ("UNAVAILABLE", "NO_CHANGE", (), None, "unavailable"),
+        ("FAILED", "NO_CHANGE", (), None, "reported a failure"),
+        ("QUIT", "COMMITTED", ("NOTES",), QuitPDS, "changes were saved"),
+    ),
+)
+def test_consumer_interprets_typed_receipts(
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exit_name: str,
+    durability: str,
+    scopes: tuple[str, ...],
+    expected,
+    notice: str,
+) -> None:
+    _modern(monkeypatch)
+    boundary = notes.notes_boundary()
+    assert boundary is not None
+    c = boundary.context
+    injected = ModuleType("synthetic_receipt_boundary")
+    calls = []
+
+    def receipt(request, **_io):
+        calls.append(request)
+        return c.SharedTeacherMenuResult(
+            request.return_token,
+            getattr(c.TeacherMenuExit, exit_name),
+            getattr(c.TeacherDurability, durability),
+            frozenset(getattr(c.TeacherChangeScope, scope) for scope in scopes),
+            "Synthetic consumer receipt",
+        )
+
+    injected.run_notes_tasks_menu = receipt
+    consumer = notes.NotesBoundary(boundary.commands, c, injected)
+    state = MenuSessionContext(actor=ACTOR)
+    _inputs(monkeypatch, "")
+    if expected is None:
+        assert consumer.handle(":notes", state)
+    else:
+        with pytest.raises(expected):
+            consumer.handle(":notes", state)
+    assert len(calls) == 1
+    assert calls[0].context.workspace_root == workspace
+    assert state.actor is None
+    output = capsys.readouterr().out
+    assert notice in output
+    if scopes == ("ROSTER",):
+        assert "Notes changes were saved" not in output
+    assert not _records(workspace)
+
+
+@pytest.mark.parametrize("mode", ("wrong-token", "exception"))
+def test_consumer_rejects_unverified_return(
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    _modern(monkeypatch)
+    boundary = notes.notes_boundary()
+    assert boundary is not None
+    c = boundary.context
+    injected = ModuleType("synthetic_invalid_return")
+
+    def receipt(_request, **_io):
+        if mode == "exception":
+            raise RuntimeError("private diagnostic")
+        return c.SharedTeacherMenuResult(
+            "different-token",
+            c.TeacherMenuExit.BACK,
+            c.TeacherDurability.NO_CHANGE,
+            frozenset(),
+            "Synthetic mismatch",
+        )
+
+    injected.run_notes_tasks_menu = receipt
+    state = MenuSessionContext(actor=ACTOR)
+    _inputs(monkeypatch, "")
+    with pytest.raises(ReturnToMainMenu):
+        notes.NotesBoundary(boundary.commands, c, injected).handle(":notes", state)
+    assert state.actor is None
+    output = capsys.readouterr().out
+    assert "could not be" in output
+    assert "private diagnostic" not in output
+    assert not _records(workspace)
+
+
+def test_real_workspace_switch_at_save_cancels_without_write(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _modern(monkeypatch)
+    activity = _activity(workspace)
+    other = ensure_workspace_root(tmp_path / "other")
+    choices = iter((":notes", "1", "1", "y", "discard", ":save", ""))
+
+    def read(_prompt=""):
+        choice = next(choices)
+        if choice == ":save":
+            monkeypatch.setenv("PDS_WORKSPACE_ROOT", str(other))
+        return choice
+
+    monkeypatch.setattr("builtins.input", read)
+    with pytest.raises(ReturnToMainMenu):
+        activity_menu.launch_activity_context_menu(activity, MenuSessionContext())
+    assert not _records(workspace)
+    assert not _records(other)
+
+
+def test_real_notes_return_drops_unreadable_activity(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _modern(monkeypatch)
+    activity = _activity(workspace)
+    load = activity_menu._load_activity_context
+    calls = []
+
+    def load_after_return(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise ConcordStorageReadError("private diagnostic")
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(activity_menu, "_load_activity_context", load_after_return)
+    _inputs(monkeypatch, ":notes", "b", "")
+    state = MenuSessionContext(actor=ACTOR)
+    activity_menu.launch_activity_context_menu(activity, state)
+    assert len(calls) == 2
+    assert state.actor is None
+    output = capsys.readouterr().out
+    assert "Activity context is no longer available" in output
+    assert "private diagnostic" not in output
+    assert not _records(workspace)

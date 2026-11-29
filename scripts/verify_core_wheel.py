@@ -143,7 +143,10 @@ def verify_installed_wheel(path: str | Path) -> str:
             ):
                 continue
             installed = Path(str(distribution.locate_file(member.filename)))
-            if not installed.is_file() or installed.read_bytes() != archive.read(member):
+            if (
+                not installed.is_file()
+                or installed.read_bytes() != archive.read(member)
+            ):
                 raise CoreVerificationError(
                     f"Installed Core package file differs from wheel: {member.filename}"
                 )
