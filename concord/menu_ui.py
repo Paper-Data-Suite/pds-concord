@@ -81,9 +81,7 @@ def print_menu_header(
             print(unavailable)
     else:
         try:
-            header = renderer.TeacherScreenHeader(
-                "Concord", screen_title, context_line
-            )
+            header = renderer.TeacherScreenHeader("Concord", screen_title, context_line)
         except (TypeError, ValueError):
             # Do not echo rejected labels or bypass Core validation.
             header = renderer.TeacherScreenHeader("Concord", "Teacher Menu")

@@ -33,9 +33,7 @@ def test_actual_core_prints_plain_header_with_context(
 ) -> None:
     _released_header_required()
     ui.print_menu_header(title, context_line="Synthetic classroom")
-    assert capsys.readouterr().out == (
-        f"Concord\n{title}\nSynthetic classroom\n\n"
-    )
+    assert capsys.readouterr().out == (f"Concord\n{title}\nSynthetic classroom\n\n")
 
 
 def test_actual_core_rejects_terminal_active_header(
@@ -120,13 +118,16 @@ def test_status_intro_stays_out_of_header_and_help_keeps_context(
 ) -> None:
     inputs = iter(("h", "", "1"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(inputs))
-    assert prompts.select_one(
-        "Edit Activity Status",
-        ("draft",),
-        ("Draft",),
-        help_text="Choose the current status.",
-        intro_lines=("Activity: Synthetic", "Activity ID: synthetic"),
-    ) == "draft"
+    assert (
+        prompts.select_one(
+            "Edit Activity Status",
+            ("draft",),
+            ("Draft",),
+            help_text="Choose the current status.",
+            intro_lines=("Activity: Synthetic", "Activity ID: synthetic"),
+        )
+        == "draft"
+    )
     output = capsys.readouterr().out
     assert output.count("Activity ID: synthetic") == 3
     assert "Concord\nEdit Activity Status Help\n\n" in output
