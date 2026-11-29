@@ -17,27 +17,67 @@ jobs:
         include:
           - os: ubuntu-latest
             python: "3.11"
+            core: "0.6.6"
             complete: true
           - os: ubuntu-latest
             python: "3.12"
+            core: "0.6.6"
             complete: false
           - os: ubuntu-latest
             python: "3.13"
+            core: "0.6.6"
             complete: false
           - os: ubuntu-latest
             python: "3.14"
+            core: "0.6.6"
             complete: false
           - os: windows-latest
             python: "3.11"
+            core: "0.6.6"
             complete: false
           - os: windows-latest
             python: "3.12"
+            core: "0.6.6"
             complete: false
           - os: windows-latest
             python: "3.13"
+            core: "0.6.6"
             complete: false
           - os: windows-latest
             python: "3.14"
+            core: "0.6.6"
+            complete: true
+          - os: ubuntu-latest
+            python: "3.11"
+            core: "0.6.7"
+            complete: true
+          - os: ubuntu-latest
+            python: "3.12"
+            core: "0.6.7"
+            complete: false
+          - os: ubuntu-latest
+            python: "3.13"
+            core: "0.6.7"
+            complete: false
+          - os: ubuntu-latest
+            python: "3.14"
+            core: "0.6.7"
+            complete: false
+          - os: windows-latest
+            python: "3.11"
+            core: "0.6.7"
+            complete: false
+          - os: windows-latest
+            python: "3.12"
+            core: "0.6.7"
+            complete: false
+          - os: windows-latest
+            python: "3.13"
+            core: "0.6.7"
+            complete: false
+          - os: windows-latest
+            python: "3.14"
+            core: "0.6.7"
             complete: true
 
     runs-on: ${{ matrix.os }}
@@ -59,9 +99,16 @@ jobs:
           $coreDirectory = Join-Path $env:RUNNER_TEMP "core"
           New-Item -ItemType Directory -Force -Path $coreDirectory | Out-Null
 
-          $coreWheel = Join-Path `
+          $legacyCoreWheel = Join-Path `
             $coreDirectory `
             "pds_core-0.6.6-py3-none-any.whl"
+
+          $coreWheel = Join-Path `
+            $coreDirectory `
+            "pds_core-${{ matrix.core }}-py3-none-any.whl"
+
+          "PDS_LEGACY_CORE_WHEEL=$legacyCoreWheel" |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
           $coreGroupingFixtures = Join-Path `
             $coreDirectory `
@@ -78,8 +125,15 @@ jobs:
         run: |
           Invoke-WebRequest `
             -Uri "https://github.com/Paper-Data-Suite/pds-core/releases/download/v0.6.6/pds_core-0.6.6-py3-none-any.whl" `
-            -OutFile $env:PDS_CORE_WHEEL `
+            -OutFile $env:PDS_LEGACY_CORE_WHEEL `
             -ErrorAction Stop
+
+          if ("${{ matrix.core }}" -eq "0.6.7") {
+            Invoke-WebRequest `
+              -Uri "https://github.com/Paper-Data-Suite/pds-core/releases/download/v0.6.7/pds_core-0.6.7-py3-none-any.whl" `
+              -OutFile $env:PDS_CORE_WHEEL `
+              -ErrorAction Stop
+          }
 
           if (-not (Test-Path -LiteralPath $env:PDS_CORE_WHEEL -PathType Leaf)) {
             throw "Core wheel download did not create $env:PDS_CORE_WHEEL."
@@ -105,6 +159,8 @@ jobs:
         run: |
           python scripts/verify_core_wheel.py "$env:PDS_CORE_WHEEL"
           if ($LASTEXITCODE -ne 0) { throw "Core wheel verification failed." }
+          python scripts/verify_core_wheel.py "$env:PDS_LEGACY_CORE_WHEEL"
+          if ($LASTEXITCODE -ne 0) { throw "Legacy Core wheel verification failed." }
           python scripts/verify_core_grouping_fixtures.py `
             "$env:PDS_CORE_GROUPING_FIXTURES"
           if ($LASTEXITCODE -ne 0) { throw "Core fixtures verification failed." }
@@ -131,7 +187,7 @@ jobs:
         if: ${{ matrix.complete == false }}
         shell: pwsh
         run: |
-          python scripts/verify_core_wheel.py --installed
+          python scripts/verify_core_wheel.py --installed "$env:PDS_CORE_WHEEL"
           if ($LASTEXITCODE -ne 0) { throw "Installed Core verification failed." }
           python -m pip check
           if ($LASTEXITCODE -ne 0) { throw "Dependency check failed." }
@@ -157,5 +213,6 @@ jobs:
         shell: pwsh
         run: |
           python scripts/validate_repository.py `
-            --core-wheel "$env:PDS_CORE_WHEEL"
+            --core-wheel "$env:PDS_CORE_WHEEL" `
+            --legacy-core-wheel "$env:PDS_LEGACY_CORE_WHEEL"
           if ($LASTEXITCODE -ne 0) { throw "Complete repository qualification failed." }
