@@ -238,7 +238,7 @@ def test_generate_reprepares_with_explicit_subject_bindings(
     )
     session = SimpleNamespace(session_id="session-1")
     initial = SimpleNamespace(ready_for_commit=False)
-    final = SimpleNamespace(ready_for_commit=True)
+    final = SimpleNamespace(ready_for_commit=True, review_digest="a" * 64)
     requests = []
     binding = PacketSubjectBinding(
         packet_component_id="component-review",
@@ -286,10 +286,16 @@ def test_generate_reprepares_with_explicit_subject_bindings(
         "_preview_lines",
         lambda _prepared: ("review",),
     )
+    def decline(title, token, lines, details):
+        assert (title, token, lines) == ("Generate Packet", "GENERATE", ("review",))
+        assert details == (f"Review digest: {final.review_digest}",)
+        return False
+
+    monkeypatch.setattr(menu_packet_generation, "confirm_write", decline)
     monkeypatch.setattr(
         menu_packet_generation,
-        "confirm_write",
-        lambda *_args, **_kwargs: False,
+        "commit_packet_instantiation",
+        lambda *_a, **_k: pytest.fail("Declined generation committed"),
     )
 
     menu_packet_generation._generate(

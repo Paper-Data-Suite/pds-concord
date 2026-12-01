@@ -64,7 +64,9 @@ def _fake_session() -> SimpleNamespace:
 def test_chooser_native_values_explanations_and_exact_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    seen: list[tuple[str, tuple[str, ...], tuple[str, ...], str]] = []
+    seen: list[
+        tuple[str, tuple[str, ...], tuple[str, ...], str, tuple[str, ...]]
+    ] = []
 
     def capture(
         title: str,
@@ -72,14 +74,16 @@ def test_chooser_native_values_explanations_and_exact_context(
         labels: tuple[str, ...],
         *,
         help_text: str,
+        intro_lines: tuple[str, ...],
     ) -> str:
-        seen.append((title, choices, labels, help_text))
+        seen.append((title, choices, labels, help_text, intro_lines))
         return "active"
 
     monkeypatch.setattr(menu, "select_one", capture)
     assert menu._choose_session_status(_fake_activity(), _fake_session()) == "active"
     assert len(seen) == 1
-    title, choices, labels, help_text = seen[0]
+    title, choices, labels, help_text, intro_lines = seen[0]
+    assert title == "Edit Session Status"
     assert choices == _STATUSES
     assert len(labels) == len(_STATUSES)
     assert labels[0].endswith("[current]")
@@ -96,7 +100,7 @@ def test_chooser_native_values_explanations_and_exact_context(
         "Current status: planned",
         "Snapshot: 8",
     ):
-        assert fragment in title
+        assert fragment in "\n".join(intro_lines)
     assert "not an Activity status" in help_text
     assert "timestamps" in help_text
 
@@ -113,6 +117,29 @@ def test_real_numbered_menu_rejects_arbitrary_status_then_selects_valid(
     visible = capsys.readouterr().out
     assert "1. Planned" in visible and "2. Active" in visible
     assert "Snapshot: 8" in visible
+    assert "Concord\nEdit Session Status\n\n" in visible
+    assert "invalid header text" not in visible
+
+
+def test_session_status_help_preserves_exact_context(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    inputs = iter(("h", "", "2"))
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(inputs))
+    assert menu._choose_session_status(_fake_activity(), _fake_session()) == "active"
+    visible = capsys.readouterr().out
+    assert "Concord\nEdit Session Status Help\n\n" in visible
+    for fragment in (
+        "Activity: Synthetic Discussion (fake-activity)",
+        "Class: fake-class",
+        "Session: 2: Second Day",
+        "Session ID: fake-session",
+        "Current status: planned",
+        "Snapshot: 8",
+    ):
+        assert visible.count(fragment) == 3
+    assert "invalid header text" not in visible
 
 
 def _wire(

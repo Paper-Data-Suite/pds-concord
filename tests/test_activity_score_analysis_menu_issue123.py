@@ -174,7 +174,6 @@ def test_score_task_menu_dispatches_review_score_analysis(
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     monkeypatch.setattr(menu_scoring, "clear_screen", lambda: None)
-    monkeypatch.setattr(menu_scoring, "print_menu_header", lambda *args: None)
     monkeypatch.setattr(menu_scoring, "print_navigation", lambda: None)
 
     menu_scoring.launch_score_menu(
@@ -200,7 +199,6 @@ def test_advanced_scoring_menu_dispatches_review_score_analysis(
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     monkeypatch.setattr(menu_scoring, "clear_screen", lambda: None)
-    monkeypatch.setattr(menu_scoring, "print_menu_header", lambda *args: None)
     monkeypatch.setattr(menu_scoring, "print_navigation", lambda: None)
 
     menu_scoring.launch_scoring_menu(

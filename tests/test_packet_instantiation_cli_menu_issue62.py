@@ -303,7 +303,6 @@ def test_open_activity_menu_dispatches_packet_generation(
         lambda *_args, **_kwargs: SimpleNamespace(summary=activity),
     )
     monkeypatch.setattr(menu_activity, "clear_screen", lambda: None)
-    monkeypatch.setattr(menu_activity, "print_menu_header", lambda *_args: None)
     monkeypatch.setattr(menu_activity, "print_navigation", lambda: None)
     monkeypatch.setattr(menu_activity, "pause_for_user", lambda: None)
 

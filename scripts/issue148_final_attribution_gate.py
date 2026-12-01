@@ -16,7 +16,7 @@ from pathlib import Path
 
 from scripts.issue148_actor_callsite_census import Callsite, inventory
 
-MENU_MODULE_COUNT = 43
+MENU_MODULE_COUNT = 44
 ACTOR_HELPER = "actor-resolved-no-local-review"
 OTHER_CONTRACT = "confirm-without-local-actor-resolution"
 REVIEWED = "action-reviewed"
@@ -254,8 +254,53 @@ def _calls(fn: ast.FunctionDef, name: str) -> list[ast.Call]:
     ]
 
 
+def _validate_notes_boundary(repo: Path) -> None:
+    """Disposition #153's separate Core-owned Notes delegate.
+
+    The historical top-level actor census does not enumerate class methods.
+    Review this new method explicitly rather than counting it as reviewed
+    Concord academic mutation or treating absence of actor calls as proof.
+    """
+    path = "concord/menu_notes.py"
+    tree = ast.parse((repo / path).read_text(encoding="utf-8"), filename=path)
+    methods = [
+        method
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "NotesBoundary"
+        for method in node.body
+        if isinstance(method, ast.FunctionDef) and method.name == "handle"
+    ]
+    if len(methods) != 1:
+        raise ValueError("Expected one Core Notes consumer boundary")
+    method = methods[0]
+    calls = _calls(method, "run_notes_tasks_menu")
+    if len(calls) != 1 or any(arg.arg == "actor" for arg in calls[0].keywords):
+        raise ValueError("Core Notes delegation contract changed")
+    if len(_calls(method, "parse_shared_teacher_command")) != 1:
+        raise ValueError("Core Notes parser delegation changed")
+    if not _calls(method, "invalidate_actor"):
+        raise ValueError("Core Notes return lost actor invalidation")
+    for name in (
+        "require_actor",
+        "actor_for_action",
+        "confirm_write",
+        "confirm_actor_write",
+        "confirm_prepared_actor_write",
+    ):
+        if _calls(method, name):
+            raise ValueError(f"Unexpected Concord actor review in Notes: {name}")
+    for path, name in (
+        ("concord/menu.py", "_main_menu_once"),
+        ("concord/menu_activity.py", "launch_activity_context_menu"),
+    ):
+        fn = _function(repo, path, name)
+        if len(_calls(fn, "notes_boundary")) != 1:
+            raise ValueError(f"Core Notes opt-in changed: {path}::{name}")
+
+
 def validate_contracts(repo: Path) -> None:
     """Bind service dispositions to named, actual source callsites."""
+    _validate_notes_boundary(repo)
     for (path, fn_name), call_name in CORE_BOUNDARIES.items():
         fn = _function(repo, path, fn_name)
         calls = _calls(fn, call_name)
@@ -351,6 +396,15 @@ def render_report(head: str, count: int, rows: tuple[Callsite, ...]) -> str:
             f"{disp.rationale} | {disp.evidence} |"
         )
     lines += [
+        "",
+        "## Additional #153 Core Notes disposition",
+        "",
+        "The 44th menu module delegates Notes to the public Core menu contract. "
+        "NotesBoundary.handle is reviewed separately because the historical "
+        "top-level candidate census does not enumerate class methods. "
+        "Core owns Notes approval and persistence; no Concord WorkflowActor "
+        "is injected. The caller invalidates cached attribution on return. "
+        "This does not extend the audit to all operations or prove authentication.",
         "",
         "## Evidence boundary",
         "",

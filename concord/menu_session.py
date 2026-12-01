@@ -69,17 +69,17 @@ def _choose_session_status(activity: ActivitySummary, session: SessionSummary) -
         )
     )
     return select_one(
-        (
-            "Edit Session Status\n"
-            f"Activity: {activity.title} ({activity.activity_id})\n"
-            f"Class: {activity.class_id}\n"
-            f"Session: {session.sequence}: {session.label or 'Unlabeled session'}\n"
-            f"Session ID: {session.session_id}\n"
-            f"Current status: {session.status}\n"
-            f"Snapshot: {activity.snapshot_revision}"
-        ),
+        "Edit Session Status",
         _SESSION_STATUS_CHOICES,
         labels,
+        intro_lines=(
+            f"Activity: {activity.title} ({activity.activity_id})",
+            f"Class: {activity.class_id}",
+            f"Session: {session.sequence}: {session.label or 'Unlabeled session'}",
+            f"Session ID: {session.session_id}",
+            f"Current status: {session.status}",
+            f"Snapshot: {activity.snapshot_revision}",
+        ),
         help_text=(
             "Select a Concord Session status, not an Activity status. "
             "This does not set actual/scheduled timestamps, create an evidence "

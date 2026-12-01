@@ -1140,7 +1140,9 @@ def test_artifact_menu_stale_write_offers_read_only_reload_without_retry(
     assert writes == [True]
     assert reloads == [True]
     output = capsys.readouterr().out
-    assert "Activity Changed" in output
+    assert "Activity Write Conflict" in output
+    assert "cause is not yet verified" in output
+    assert "Do not repeat the action until you have reviewed that state." in output
     assert "1. Reload" in output
 
 

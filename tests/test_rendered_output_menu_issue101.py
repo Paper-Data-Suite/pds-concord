@@ -378,6 +378,7 @@ def test_successful_generate_enters_post_generation_open_affordance(
     # The #148 reviewed preparation preserves the exact canonical request.
     prepared = SimpleNamespace(
         ready_for_commit=True,
+        review_digest="b" * 64,
         request=SimpleNamespace(actor=state.require_actor()),
     )
     committed = SimpleNamespace(generation_id="generation-new")
@@ -420,16 +421,17 @@ def test_successful_generate_enters_post_generation_open_affordance(
         "_preview_lines",
         lambda _prepared: ("review",),
     )
-    monkeypatch.setattr(
-        menu_generation,
-        "confirm_write",
-        lambda *_args, **_kwargs: True,
-    )
-    monkeypatch.setattr(
-        menu_generation,
-        "commit_packet_instantiation",
-        lambda _prepared: committed,
-    )
+    def approve(title, token, lines, details):
+        assert (title, token, lines) == ("Generate Packet", "GENERATE", ("review",))
+        assert details == (f"Review digest: {prepared.review_digest}",)
+        return True
+
+    def commit(reviewed):
+        assert reviewed is prepared
+        return committed
+
+    monkeypatch.setattr(menu_generation, "confirm_write", approve)
+    monkeypatch.setattr(menu_generation, "commit_packet_instantiation", commit)
     render_calls: list[str] = []
 
     def render_generation(request):
