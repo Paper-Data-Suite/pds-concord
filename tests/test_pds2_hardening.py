@@ -259,9 +259,7 @@ def test_scan_intake_bootstraps_but_review_read_does_not(tmp_path: Path) -> None
 
 def test_invalid_page_plan_precedes_workspace_publication(tmp_path: Path) -> None:
     absent = tmp_path / "absent"
-    with pytest.raises(
-        ConcordWorkflowValidationError, match="ordered and contiguous"
-    ):
+    with pytest.raises(ConcordWorkflowValidationError, match="ordered and contiguous"):
         prepare_artifact_pages(
             PrepareArtifactPagesRequest(
                 class_id="class-1",
@@ -358,8 +356,7 @@ def _scan_reference_for(page: ArtifactPage, **changes: object) -> ScanReference:
         "source_scan_id": "scan-1",
         "source_page_number": 1,
         "retained_source_relative_path": (
-            "scans/source/2026-08-11/"
-            "20260811T123456123456Z__scan__aaaaaaaaaaaa.png"
+            "scans/source/2026-08-11/20260811T123456123456Z__scan__aaaaaaaaaaaa.png"
         ),
         "retained_source_sha256": "a" * 64,
         "created_provenance": Provenance(
@@ -427,8 +424,7 @@ def test_scan_reference_occurrence_rules_allow_rescans_not_duplicates(
         scan_reference_id="scanref-rescan",
         source_scan_id="scan-2",
         retained_source_relative_path=(
-            "scans/source/2026-08-11/"
-            "20260811T123457123456Z__scan__bbbbbbbbbbbb.png"
+            "scans/source/2026-08-11/20260811T123457123456Z__scan__bbbbbbbbbbbb.png"
         ),
         retained_source_sha256="b" * 64,
     )
@@ -467,10 +463,10 @@ def test_mixed_module_page_dispatch_is_opaque_and_needs_no_sibling_import(
             {ROUTE_REGISTRATION_SCHEMA_VERSION}
         ),
         dispatchable_route_statuses=frozenset({"active"}),
-        route_handler=lambda resolution, retained, page: received.append(
-            (resolution.locator, retained.source_scan_id, page)
-        )
-        or {"owned_by": "synthetic"},
+        route_handler=lambda resolution, retained, page: (
+            received.append((resolution.locator, retained.source_scan_id, page))
+            or {"owned_by": "synthetic"}
+        ),
     )
     registry = build_module_registry(
         explicit_profiles=(get_module_profile(), profile), discover_installed=False
@@ -1090,9 +1086,12 @@ def test_subject_cardinality_does_not_change_page_routing(
             subjects,
             expected_snapshot_revision=prepared.commit.snapshot_revision,
         )
-    assert _route_payload(
-        root, tmp_path / f"subjects-{subject_count}.png", payload
-    ).dispatched_count == 1
+    assert (
+        _route_payload(
+            root, tmp_path / f"subjects-{subject_count}.png", payload
+        ).dispatched_count
+        == 1
+    )
     graph = load_current_record_graph(root, prepared.commit.work).graph
     page = graph.artifact_pages[0]
     assert page.route_id == before_locator.route_id
@@ -1116,16 +1115,20 @@ def test_artifact_menu_stale_write_offers_read_only_reload_without_retry(
         monkeypatch.setattr(
             menu_artifact,
             "prepare_artifact_pages",
-            lambda *_args, **_kwargs: writes.append(True)
-            or (_ for _ in ()).throw(ConcordStorageConflictError("stale")),
+            lambda *_args, **_kwargs: (
+                writes.append(True)
+                or (_ for _ in ()).throw(ConcordStorageConflictError("stale"))
+            ),
         )
         answers = iter(("1", "artifact-menu", "template-1", "", "CREATE", "1"))
     else:
         monkeypatch.setattr(
             menu_artifact,
             "render_artifact_pages",
-            lambda *_args, **_kwargs: writes.append(True)
-            or (_ for _ in ()).throw(ConcordStorageConflictError("stale")),
+            lambda *_args, **_kwargs: (
+                writes.append(True)
+                or (_ for _ in ()).throw(ConcordStorageConflictError("stale"))
+            ),
         )
         answers = iter(("3", "artifact-menu", "RENDER", "1"))
     monkeypatch.setattr(
@@ -1158,9 +1161,7 @@ def test_artifact_menu_shows_preparation_partial_success(
         routes_expected=2,
         commit=SimpleNamespace(snapshot_revision=2, snapshot_sha256="a" * 64),
     )
-    error = ArtifactRoutePreparationPartialSuccessError(
-        result, OSError("injected")
-    )
+    error = ArtifactRoutePreparationPartialSuccessError(result, OSError("injected"))
     monkeypatch.setattr(
         menu_artifact,
         "prepare_artifact_pages",
@@ -1243,11 +1244,7 @@ def test_artifact_nested_navigation_unwinds_without_error_screen(
             else ("1", "artifact-1", "template-1", "", key)
         )
     else:
-        answers = (
-            ("3", key)
-            if stage == "prompt"
-            else ("3", "artifact-1", key)
-        )
+        answers = ("3", key) if stage == "prompt" else ("3", "artifact-1", key)
     responses = iter(answers)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(responses))
     with pytest.raises(expected):
@@ -1299,11 +1296,7 @@ def test_artifact_nested_back_cancels_without_write_or_error(
             else ("1", "artifact-1", "template-1", "", "B")
         )
     else:
-        answers = (
-            ("3", "B")
-            if stage == "prompt"
-            else ("3", "artifact-1", "B")
-        )
+        answers = ("3", "B") if stage == "prompt" else ("3", "artifact-1", "B")
     responses = iter(answers)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(responses))
     menu_artifact.launch_artifact_page_menu(
@@ -1470,9 +1463,7 @@ def _failure_and_route(tmp_path: Path):
     prepared = _prepare(root)
     source = tmp_path / "returned.png"
     source.write_bytes(b"returned evidence")
-    intake = route_scan_sources(
-        (source,), workspace_root=root, decoder=lambda _: ((),)
-    )
+    intake = route_scan_sources((source,), workspace_root=root, decoder=lambda _: ((),))
     failure_id = intake.sources[0].pages[0].failure_id
     assert failure_id is not None
     locator = parse_pds2_payload(prepared.pages[0].pds2_payload or "")
@@ -1504,9 +1495,7 @@ def test_review_redispatch_recovers_core_intake_time_not_file_mtime(
     )
     reconstructed = captured[0].retained_source
     assert reconstructed.intake_timestamp == retained.intake_timestamp
-    assert reconstructed.intake_timestamp != datetime.fromtimestamp(
-        1, timezone.utc
-    )
+    assert reconstructed.intake_timestamp != datetime.fromtimestamp(1, timezone.utc)
     assert reconstructed.intake_date == retained.intake_date
     assert reconstructed.retained_source_relative_path == (
         retained.retained_source_relative_path
@@ -1521,8 +1510,9 @@ def test_review_resolution_write_failure_is_structured_partial_success(
     monkeypatch.setattr(
         review,
         "dispatch_route",
-        lambda *_args: dispatches.append(True)
-        or SimpleNamespace(module_result={"filed": True}),
+        lambda *_args: (
+            dispatches.append(True) or SimpleNamespace(module_result={"filed": True})
+        ),
     )
     monkeypatch.setattr(
         review,
@@ -1613,11 +1603,13 @@ def test_routing_review_menu_can_select_twelfth_failure(
     )
     monkeypatch.setattr(
         "concord.menu_scan.defer_routing_failure",
-        lambda failure_id, **_: selected.append(failure_id)
-        or SimpleNamespace(
-            resolution_id="resolution-1",
-            resolution_status="deferred",
-            resolution_action="deferred",
+        lambda failure_id, **_: (
+            selected.append(failure_id)
+            or SimpleNamespace(
+                resolution_id="resolution-1",
+                resolution_status="deferred",
+                resolution_action="deferred",
+            )
         ),
     )
     answers = iter(("N", "2", "1", "Review later.", "DEFER", ""))

@@ -421,6 +421,7 @@ def test_successful_generate_enters_post_generation_open_affordance(
         "_preview_lines",
         lambda _prepared: ("review",),
     )
+
     def approve(title, token, lines, details):
         assert (title, token, lines) == ("Generate Packet", "GENERATE", ("review",))
         assert details == (f"Review digest: {prepared.review_digest}",)

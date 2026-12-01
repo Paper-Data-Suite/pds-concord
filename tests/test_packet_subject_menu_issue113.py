@@ -286,6 +286,7 @@ def test_generate_reprepares_with_explicit_subject_bindings(
         "_preview_lines",
         lambda _prepared: ("review",),
     )
+
     def decline(title, token, lines, details):
         assert (title, token, lines) == ("Generate Packet", "GENERATE", ("review",))
         assert details == (f"Review digest: {final.review_digest}",)

@@ -64,9 +64,7 @@ def _fake_session() -> SimpleNamespace:
 def test_chooser_native_values_explanations_and_exact_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    seen: list[
-        tuple[str, tuple[str, ...], tuple[str, ...], str, tuple[str, ...]]
-    ] = []
+    seen: list[tuple[str, tuple[str, ...], tuple[str, ...], str, tuple[str, ...]]] = []
 
     def capture(
         title: str,
@@ -156,9 +154,9 @@ def _wire(
     monkeypatch.setattr(
         menu,
         "_latest",
-        lambda _summary: show_activity(
-            SOURCE_CLASS, ACTIVITY_ID, workspace_root=root
-        ).summary,
+        lambda _summary: (
+            show_activity(SOURCE_CLASS, ACTIVITY_ID, workspace_root=root).summary
+        ),
     )
     monkeypatch.setattr(
         menu,
@@ -196,8 +194,9 @@ def test_real_session_status_commit_preserves_time_and_revision(
 ) -> None:
     fixture = build_workspace(tmp_path, orientation=orientation)
     activity, session = _current(fixture.root)
-    before = show_session(SOURCE_CLASS, ACTIVITY_ID, session.session_id,
-                          workspace_root=fixture.root)
+    before = show_session(
+        SOURCE_CLASS, ACTIVITY_ID, session.session_id, workspace_root=fixture.root
+    )
     snapshots = list_work_snapshots(fixture.root, _work())
     reviews, receipts, errors = _wire(
         monkeypatch, fixture.root, fixture.standards, selected=target
@@ -212,12 +211,19 @@ def test_real_session_status_commit_preserves_time_and_revision(
     assert f"Session ID: {session.session_id}" in review
     assert f"Snapshot: {activity.snapshot_revision}" in review
     assert "does not create timestamps" in review
-    after = show_session(SOURCE_CLASS, ACTIVITY_ID, session.session_id,
-                         workspace_root=fixture.root)
+    after = show_session(
+        SOURCE_CLASS, ACTIVITY_ID, session.session_id, workspace_root=fixture.root
+    )
     assert after.status == target
     for name in (
-        "scheduled_start", "scheduled_end", "actual_start", "actual_end",
-        "status_reason", "notes", "label", "sequence",
+        "scheduled_start",
+        "scheduled_end",
+        "actual_start",
+        "actual_end",
+        "status_reason",
+        "notes",
+        "label",
+        "sequence",
     ):
         assert getattr(after, name) == getattr(before, name)
     updated, _ = _current(fixture.root)
@@ -237,8 +243,12 @@ def test_real_second_transition_active_to_completed(
     activity, session = _current(fixture.root)
     assert session.status == "active"
     menu._edit_field(activity, session, MenuSessionContext(actor=ACTOR), "status")
-    assert show_session(SOURCE_CLASS, ACTIVITY_ID, session.session_id,
-                        workspace_root=fixture.root).status == "completed"
+    assert (
+        show_session(
+            SOURCE_CLASS, ACTIVITY_ID, session.session_id, workspace_root=fixture.root
+        ).status
+        == "completed"
+    )
 
 
 def test_current_status_is_no_op_without_confirm_or_mutation(
@@ -254,7 +264,8 @@ def test_current_status_is_no_op_without_confirm_or_mutation(
         menu, "update_session", lambda *_a, **_k: pytest.fail("No-op wrote")
     )
     monkeypatch.setattr(
-        menu, "standards_kwargs_for_activity",
+        menu,
+        "standards_kwargs_for_activity",
         lambda _a: pytest.fail("No-op loaded write context"),
     )
     menu._edit_field(activity, session, MenuSessionContext(actor=ACTOR), "status")
@@ -277,8 +288,10 @@ def test_back_and_declined_review_are_zero_write(
         monkeypatch, fixture.root, fixture.standards, confirmed=False
     )
     if from_choice:
+
         def back(*_a: object, **_k: object) -> str:
             raise CancelMenuAction
+
         monkeypatch.setattr(menu, "select_one", back)
     monkeypatch.setattr(
         menu, "update_session", lambda *_a, **_k: pytest.fail("Cancel wrote")
@@ -335,5 +348,9 @@ def test_missing_standards_rejected_by_service_without_write(
     menu._edit_field(activity, session, MenuSessionContext(actor=ACTOR), "status")
     assert len(reviews) == 1 and not receipts and errors
     assert list_work_snapshots(fixture.root, _work()) == before
-    assert show_session(SOURCE_CLASS, ACTIVITY_ID, session.session_id,
-                        workspace_root=fixture.root).status == "planned"
+    assert (
+        show_session(
+            SOURCE_CLASS, ACTIVITY_ID, session.session_id, workspace_root=fixture.root
+        ).status
+        == "planned"
+    )
