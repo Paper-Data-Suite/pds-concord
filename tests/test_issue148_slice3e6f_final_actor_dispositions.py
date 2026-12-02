@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_full_current_menu_census_is_explicitly_dispositioned() -> None:
     count, rows = evaluate(ROOT)
-    assert count == MENU_MODULE_COUNT == 43
+    assert count == MENU_MODULE_COUNT == 44
     assert rows == tuple(sorted(rows, key=lambda r: (r.path, r.line, r.function)))
     assert len(rows) >= 100
     assert all(row.classification != LEGACY_ACTOR for row in rows)
@@ -112,6 +112,8 @@ def test_census_report_is_transparent_about_remaining_acceptance() -> None:
     assert "**Source HEAD:** `" + "0" * 40 + "`" in report
     assert "Core grouping-signal import" in report
     assert "nested non-score StatusReason" in report
+    assert "Additional #153 Core Notes disposition" in report
+    assert "no Concord WorkflowActor" in report
     assert "full repository tests" in report
     assert "does **not** prove" in report
 

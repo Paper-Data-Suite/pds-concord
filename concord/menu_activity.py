@@ -35,9 +35,12 @@ from concord.menu_guided_activity import (
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
+from concord.menu_notes import notes_boundary
 from concord.menu_packet_generation import (
     launch_packet_generation_menu,
     launch_prepared_materials_menu,
@@ -53,6 +56,7 @@ from concord.menu_prompts import (
     select_one,
     show_partial_success,
     show_result,
+    show_technical_details,
     slug_identifier,
 )
 from concord.menu_publication import (
@@ -68,6 +72,7 @@ from concord.menu_scoring import (
 )
 from concord.menu_session import launch_session_menu
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     page_count,
     page_items,
@@ -79,7 +84,10 @@ from concord.standards_display import (
     resolve_profile_display,
     resolve_standard_display,
 )
-from concord.storage_errors import ConcordStoragePartialSuccessError
+from concord.storage_errors import (
+    ConcordStorageError,
+    ConcordStoragePartialSuccessError,
+)
 from concord.workflows import (
     ActivitySummary,
     ClassSummary,
@@ -109,6 +117,7 @@ from concord.workflows.activity_attention import (
     inspect_activity_attention,
 )
 from concord.workflows.activity_read import activity_summary_from_context
+from concord.workflows.context import require_core_class
 from concord.workflows.models import UNSET, OptionalTextUpdate, TextUpdate
 
 _ACTIVITY_TYPES = ("socratic_seminar", "laboratory", "project")
@@ -157,30 +166,62 @@ def _selection_hint(page_index: int, pages: int) -> str:
     return f"Please choose a listed option, {suffix}."
 
 
+def _activity_technical_lines(summary: ActivitySummary) -> tuple[str, ...]:
+    return (
+        f"Activity: {summary.title}",
+        f"Class: {summary.class_id}",
+        f"Activity ID: {summary.activity_id}",
+        f"Snapshot: {summary.snapshot_revision}",
+    )
+
+
 def _print_summary(activity: ActivitySummary) -> None:
-    clear_screen()
-    print_menu_header("Activity Summary")
     try:
         detail = show_activity(activity.class_id, activity.activity_id)
-    except ConcordWorkflowError as error:
-        print(f"Activity could not be loaded: {error}")
-    else:
-        summary = detail.summary
+    except ConcordWorkflowError:
+        show_result(
+            "Activity Summary",
+            ("Activity could not be loaded safely. Reopen the Activity.",),
+        )
+        return
+
+    summary = detail.summary
+    feedback = ""
+    while True:
+        clear_screen()
+        print_menu_header(
+            "Activity Summary", context_line=activity_context_label(summary.title)
+        )
         print(f"Class: {summary.class_id}")
-        print(f"Activity: {summary.activity_id}")
-        print(f"Title: {summary.title}")
+        print(f"Activity ID: {summary.activity_id}")
         print(f"Status: {summary.status}")
         print(f"Type: {detail.activity_type}")
         print(f"Scoring: {summary.scoring_orientation}")
         print(f"Sessions: {summary.session_count}")
         print(f"Groups: {summary.group_count}")
-        print(f"Snapshot: {summary.snapshot_revision}")
         if detail.description:
             print(f"Description: {detail.description}")
         if detail.focus_standard_ids:
             print(f"Focus Standards: {len(detail.focus_standard_ids)}")
-    print()
-    pause_for_user()
+        print()
+        if feedback:
+            print(feedback)
+            feedback = ""
+        print("T. Technical Details (read-only)")
+        print("Press Enter or B to return.")
+        print_navigation(help=False)
+        print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw, allow_help=False)
+        if navigation is NavigationChoice.BACK or not raw:
+            return
+        if raw.casefold() == "t":
+            show_technical_details(
+                "Activity Summary - Technical Details",
+                _activity_technical_lines(summary),
+            )
+            continue
+        feedback = "Use Enter, T, B, M or Q."
 
 
 def _read_context_counts(activity: ActivitySummary) -> None:
@@ -209,14 +250,14 @@ def _read_context_counts(activity: ActivitySummary) -> None:
 def _choose_activity_type() -> str:
     builtins = tuple(_ACTIVITY_TYPES)
     labels = tuple(item.replace("_", " ").title() for item in builtins)
-    clear_screen()
-    print_menu_header("Activity Type")
-    for index, label in enumerate(labels, start=1):
-        print(f"{index}. {label}")
-    print("4. Custom namespaced type")
-    print_navigation()
-    print()
     while True:
+        clear_screen()
+        print_menu_header("Activity Type")
+        for index, label in enumerate(labels, start=1):
+            print(f"{index}. {label}")
+        print("4. Custom namespaced type")
+        print_navigation()
+        print()
         raw = input("Select an option: ").strip()
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
@@ -225,7 +266,7 @@ def _choose_activity_type() -> str:
             print("Choose a built-in type or enter a valid namespaced extension key.")
             print()
             pause_for_user()
-            return _choose_activity_type()
+            continue
         if navigation is NavigationChoice.BACK:
             raise CancelMenuAction
         if raw.isdigit():
@@ -242,7 +283,6 @@ def _choose_activity_type() -> str:
                 return custom
         print(navigation_hint_with_help())
         pause_for_user()
-        return _choose_activity_type()
 
 
 def _choose_scoring_orientation() -> str:
@@ -290,14 +330,7 @@ def _choose_activity_status(current: ActivitySummary) -> str:
         )
     )
     return select_one(
-        (
-            "Edit Activity Status\n"
-            f"Activity: {current.title}\n"
-            f"Class: {current.class_id}\n"
-            f"Activity ID: {current.activity_id}\n"
-            f"Current status: {current.status}\n"
-            f"Snapshot: {current.snapshot_revision}"
-        ),
+        "Edit Activity Status",
         _ACTIVITY_STATUS_CHOICES,
         labels,
         help_text=(
@@ -305,6 +338,13 @@ def _choose_activity_status(current: ActivitySummary) -> str:
             "policy. Configured is a teacher decision: preparing packets or "
             "GroupPlans does not change the Activity lifecycle. Status alone "
             "never proves returned evidence, Scores, Grades, or publication."
+        ),
+        technical_details=_activity_technical_lines(current),
+        intro_lines=(
+            f"Activity: {current.title}",
+            f"Class: {current.class_id}",
+            f"Activity ID: {current.activity_id}",
+            f"Current status: {current.status}",
         ),
     )
 
@@ -434,6 +474,8 @@ def _create_activity(state: MenuSessionContext) -> None:
         show_result("Activity Result", tuple(lines))
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except ConcordStoragePartialSuccessError as error:
         show_partial_success(error)
     except Exception as error:
@@ -704,6 +746,8 @@ def _copy_activity(state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except ConcordStoragePartialSuccessError as error:
         show_partial_success(error)
     except Exception as error:
@@ -853,6 +897,8 @@ def _update_activity_field(
         show_result("Activity Result", tuple(receipt_lines))
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         handle_write_error(
             error,
@@ -866,9 +912,9 @@ def _update_activity_field(
 def _edit_activity(activity: ActivitySummary, state: MenuSessionContext) -> None:
     while True:
         clear_screen()
-        print_menu_header("Edit Activity")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Edit Activity", context_line=activity_context_label(activity.title)
+        )
         print("1. Title")
         print("2. Description")
         print("3. Status")
@@ -902,9 +948,11 @@ def _edit_activity(activity: ActivitySummary, state: MenuSessionContext) -> None
             pause_for_user()
 
 
-def _task_help(title: str, lines: tuple[str, ...]) -> None:
+def _task_help(
+    title: str, lines: tuple[str, ...], *, context_line: str | None = None
+) -> None:
     clear_screen()
-    print_menu_header(f"{title} Help")
+    print_menu_header(f"{title} Help", context_line=context_line)
     for line in lines:
         print(line)
     print()
@@ -913,9 +961,7 @@ def _task_help(title: str, lines: tuple[str, ...]) -> None:
 
 def _task_header(title: str, activity: ActivitySummary) -> None:
     clear_screen()
-    print_menu_header(title)
-    print(f"Activity: {activity.title}")
-    print()
+    print_menu_header(title, context_line=activity_context_label(activity.title))
 
 
 def _launch_roles_and_responsibilities_menu(
@@ -937,6 +983,7 @@ def _launch_roles_and_responsibilities_menu(
                     "Roles describe who is serving in a classroom role.",
                     "Responsibilities describe what someone is expected to do.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -974,6 +1021,7 @@ def launch_plan_menu(
                     "Set up sessions, student groups, classroom roles,",
                     "responsibilities, and assessment before recording Scores.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -1016,6 +1064,7 @@ def launch_prepare_menu(
                     "View what is ready without exposing routing or storage details.",
                     "Manage reusable Packets and Templates when needed.",
                 ),
+                context_line=activity_context_label(activity.title),
             )
         elif navigation is NavigationChoice.BACK:
             return
@@ -1090,13 +1139,19 @@ def launch_advanced_open_activity_tools_menu(
 ) -> None:
     """Preserve the pre-#66 exact opened-Activity tools."""
     while True:
+        refreshed = False
         try:
             activity = show_activity(activity.class_id, activity.activity_id).summary
+            refreshed = True
         except ConcordWorkflowError:
             pass
         clear_screen()
-        print_menu_header("Advanced Activity Tools")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Advanced Activity Tools",
+            context_line=activity_context_label(activity.title),
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
         print(f"Class: {activity.class_id}")
         print(f"Status: {activity.status}")
         print()
@@ -1157,16 +1212,22 @@ def launch_activity_context_menu(
     session_state = new_menu_session() if state is None else state
     while True:
         read_context = None
+        refreshed = False
         try:
             read_context = _load_activity_context(
                 activity.class_id,
                 activity.activity_id,
             )
             activity = activity_summary_from_context(read_context)
+            refreshed = True
         except ConcordWorkflowError:
             pass
         clear_screen()
-        print_menu_header(f"Activity: {activity.title}")
+        context_line = activity_context_label(activity.title)
+        print_menu_header("Activity Tasks", context_line=context_line)
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         try:
             if read_context is None:
                 loaded_attention = inspect_activity_attention(
@@ -1195,9 +1256,39 @@ def launch_activity_context_menu(
         print("D. All attention categories (read-only)")
         if attention is not None and attention.next_item is not None:
             print("A. Open next action")
+        notes = notes_boundary() if refreshed and read_context is not None else None
         print_navigation()
         print()
         choice = input("Select an option: ").strip()
+        if (
+            notes is not None
+            and read_context is not None
+            and notes.handle(
+                choice,
+                session_state,
+                expected_root=read_context.root,
+                class_id=activity.class_id,
+                activity_id=activity.activity_id,
+            )
+        ):
+            # No pending student, Score, roster or Standards selection exists
+            # here. Reload the exact Activity and class; downstream actions
+            # must acquire their own current authority and reviewed state.
+            try:
+                current = _load_activity_context(
+                    activity.class_id, activity.activity_id
+                )
+                if current.root != read_context.root:
+                    raise ConcordWorkflowError("Workspace changed.")
+                require_core_class(current.root, activity.class_id)
+                activity = activity_summary_from_context(current)
+            except (ConcordWorkflowError, ConcordStorageError, WorkspaceRootError):
+                show_result(
+                    "Activity Context",
+                    ("Activity context is no longer available. Reopen the Activity.",),
+                )
+                return
+            continue
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             _task_help(
@@ -1210,6 +1301,9 @@ def launch_activity_context_menu(
                     "Score teacher-approved judgments.",
                     "Share results deliberately.",
                     "Advanced tools preserve exact record-level operations.",
+                ),
+                context_line=(
+                    context_line if refreshed else "Activity context unverified"
                 ),
             )
         elif navigation is NavigationChoice.BACK:

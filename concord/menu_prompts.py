@@ -22,6 +22,8 @@ from concord.menu_context import CancelMenuAction
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -171,7 +173,12 @@ def prompt_positive_int(
         pause_for_user()
 
 
-def confirm_write(title: str, expected: str, lines: Sequence[str]) -> bool:
+def confirm_write(
+    title: str,
+    expected: str,
+    lines: Sequence[str],
+    technical_details: Sequence[str] = (),
+) -> bool:
     """Review one write while honoring H/B/M/Q before confirmation."""
     while True:
         clear_screen()
@@ -179,6 +186,8 @@ def confirm_write(title: str, expected: str, lines: Sequence[str]) -> bool:
         for line in lines:
             print(line)
         print()
+        if technical_details:
+            print("T. Technical Details (read-only)")
         print(f"Type {expected} to confirm, or press Enter to cancel.")
         print_navigation()
         print()
@@ -192,6 +201,9 @@ def confirm_write(title: str, expected: str, lines: Sequence[str]) -> bool:
             print()
             pause_for_user()
             continue
+        if technical_details and raw.casefold() == "t":
+            show_technical_details(f"{title} - Technical Details", technical_details)
+            continue
         if navigation is NavigationChoice.BACK:
             return False
         if not raw:
@@ -200,13 +212,16 @@ def confirm_write(title: str, expected: str, lines: Sequence[str]) -> bool:
 
 
 def prompt_conflict_reload() -> bool:
-    """Offer the ticketed stale-snapshot Reload/B/M/Q decision."""
+    """Offer a read-only inspection after a canonical storage conflict."""
     while True:
         clear_screen()
-        print_menu_header("Activity Changed")
-        print("This Activity changed after you opened it.")
+        print_menu_header("Activity Write Conflict")
+        print("Concord could not complete the requested write because of a conflict.")
         print()
-        print("Reload the current Activity before making another change.")
+        print("The Activity may have changed, or another write may be in progress.")
+        print("A storage collision is also possible; the cause is not yet verified.")
+        print("Reload the current Activity to inspect its saved state.")
+        print("Do not repeat the action until you have reviewed that state.")
         print()
         print("1. Reload")
         print_navigation()
@@ -215,9 +230,10 @@ def prompt_conflict_reload() -> bool:
         navigation = parse_menu_navigation(raw)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Activity Changed Help")
+            print_menu_header("Activity Write Conflict Help")
             print("Reload reads the current Activity without retrying the write.")
             print("Concord never force-overwrites a stale snapshot.")
+            print("Reload does not establish that a write lock or sync conflict ended.")
             print()
             pause_for_user()
             continue
@@ -230,23 +246,66 @@ def prompt_conflict_reload() -> bool:
 
 
 def show_partial_success(error: ConcordStoragePartialSuccessError) -> None:
-    """Present durable partial-success identity without dumping paths."""
-    lines = [
-        (
-            "The Activity was committed, but follow-up work was incomplete."
-            if error.pointer_published
-            else "The Activity was not published as the current snapshot."
-        )
-    ]
+    """Acknowledge a partial outcome; inspect exact storage metadata on request."""
+    outcome = (
+        "The Activity was committed, but follow-up work was incomplete."
+        if error.pointer_published
+        else "The Activity was not published as the current snapshot."
+    )
+    guidance = (
+        "Review canonical storage before retrying this action.",
+        "Do not resubmit the original action automatically.",
+    )
+    details: list[str] = []
     if error.snapshot_revision is not None:
-        lines.append(f"Snapshot: {error.snapshot_revision}")
+        details.append(f"Snapshot: {error.snapshot_revision}")
     if error.snapshot_sha256 is not None:
-        lines.append(f"Snapshot SHA-256: {error.snapshot_sha256}")
+        if re.fullmatch(r"[0-9a-fA-F]{64}", error.snapshot_sha256):
+            details.append(f"Snapshot SHA-256: {error.snapshot_sha256}")
+        else:
+            details.append("Snapshot SHA-256 unavailable.")
     if error.durable_paths:
-        lines.append(f"Durable recovery paths: {len(error.durable_paths)}")
-    lines.append("Review canonical storage before retrying this action.")
-    show_result("Partial Success", tuple(lines))
+        details.append(f"Durable recovery paths: {len(error.durable_paths)}")
+    if not details:
+        details.append("No snapshot identity or recovery path count was reported.")
 
+    technical = False
+    feedback = ""
+    while True:
+        clear_screen()
+        print_menu_header(
+            "Partial Success - Technical Details" if technical else "Partial Success"
+        )
+        print(outcome)
+        if technical:
+            print()
+            for line in details:
+                print(line)
+        print()
+        for line in guidance:
+            print(line)
+        print()
+        if feedback:
+            print(feedback)
+            feedback = ""
+        if technical:
+            print("Press Enter or B to return to the receipt.")
+        else:
+            print("T. Technical Details (read-only)")
+            print("Press Enter or B to acknowledge and return.")
+        print_navigation(help=False)
+        print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw, allow_help=False)
+        if navigation is NavigationChoice.BACK or not raw:
+            if technical:
+                technical = False
+                continue
+            return
+        if not technical and raw.casefold() == "t":
+            technical = True
+            continue
+        feedback = "Use Enter, B, M or Q." if technical else "Use Enter, T, B, M or Q."
 
 
 def handle_write_error(
@@ -260,8 +319,17 @@ def handle_write_error(
         if prompt_conflict_reload():
             try:
                 reload()
-            except Exception as reload_error:
-                show_result("Reload Error", (str(reload_error),))
+            except (CancelMenuAction, ReturnToMainMenu, QuitPDS):
+                raise
+            except Exception:
+                show_result(
+                    "Reload Error",
+                    (
+                        "The current Activity could not be inspected safely.",
+                        "Reopen it and verify the saved state before another write.",
+                        "The original action was not retried.",
+                    ),
+                )
         return
     if isinstance(error, ConcordStoragePartialSuccessError):
         show_partial_success(error)
@@ -278,12 +346,63 @@ def show_result(title: str, lines: Sequence[str]) -> None:
     pause_for_user()
 
 
+def show_result_with_details(
+    title: str, lines: Sequence[str], technical_details: Sequence[str]
+) -> None:
+    """Keep a receipt visible until acknowledged; disclose metadata on request."""
+    feedback = ""
+    while True:
+        clear_screen()
+        print_menu_header(title)
+        for line in lines:
+            print(line)
+        print()
+        if feedback:
+            print(feedback)
+            feedback = ""
+        print("T. Technical Details (read-only)")
+        print("Press Enter or B to return.")
+        print_navigation(help=False)
+        print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw, allow_help=False)
+        if navigation is NavigationChoice.BACK or not raw:
+            return
+        if raw.casefold() == "t":
+            show_technical_details(f"{title} - Technical Details", technical_details)
+            continue
+        feedback = "Use Enter, T, B, M or Q."
+
+
+def show_technical_details(title: str, lines: Sequence[str]) -> None:
+    """Inspect supplied Concord metadata without reading or writing records."""
+    feedback = ""
+    while True:
+        clear_screen()
+        print_menu_header(title)
+        for line in lines:
+            print(line)
+        print()
+        if feedback:
+            print(feedback)
+        print("Press Enter or B to return.")
+        print_navigation(help=False)
+        print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw, allow_help=False)
+        if navigation is NavigationChoice.BACK or not raw:
+            return
+        feedback = "Use Enter, B, M or Q."
+
+
 def select_one(
     title: str,
     items: Sequence[T],
     labels: Sequence[str],
     *,
     help_text: str,
+    technical_details: Sequence[str] = (),
+    intro_lines: Sequence[str] = (),
 ) -> T:
     """Choose one item with ten-row pagination and standard navigation."""
     if len(items) != len(labels):
@@ -294,6 +413,10 @@ def select_one(
     while True:
         clear_screen()
         print_menu_header(title)
+        for line in intro_lines:
+            print(line)
+        if intro_lines:
+            print()
         visible_items = page_items(items, page_index)
         visible_labels = page_items(labels, page_index)
         for index, label in enumerate(visible_labels, start=1):
@@ -306,6 +429,8 @@ def select_one(
                 print("N. Next page")
             if page_index > 0:
                 print("P. Previous page")
+        if technical_details:
+            print("T. Technical Details (read-only)")
         print_navigation()
         print()
         raw = input("Select an option: ").strip()
@@ -313,6 +438,10 @@ def select_one(
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
             print_menu_header(f"{title} Help")
+            for line in intro_lines:
+                print(line)
+            if intro_lines:
+                print()
             print(help_text)
             print()
             pause_for_user()
@@ -320,6 +449,9 @@ def select_one(
         if navigation is NavigationChoice.BACK:
             raise CancelMenuAction
         normalized = raw.casefold()
+        if technical_details and normalized == "t":
+            show_technical_details("Technical Details", technical_details)
+            continue
         if normalized == "n" and page_index + 1 < pages:
             page_index += 1
             continue
@@ -367,7 +499,7 @@ def select_many(
                 print("N. Next page")
             if page_index > 0:
                 print("P. Previous page")
-        print("A. Select all")
+        print("A. Select all items across every page")
         print("D. Done")
         print_navigation()
         print()
@@ -378,6 +510,7 @@ def select_many(
             print_menu_header(f"{title} Help")
             print(help_text)
             print("Choose a number to add or remove it from the selection.")
+            print("A selects all items across every page, not just this page.")
             print()
             pause_for_user()
             continue
@@ -437,8 +570,8 @@ def choose_session(
 
 def choose_group(groups: Sequence[GroupSummary], *, title: str) -> GroupSummary:
     labels = tuple(
-        f"{item.label} - {item.status.replace('_', ' ')} "
-        f"({item.member_count} members)" for item in groups
+        f"{item.label} - {item.status.replace('_', ' ')} ({item.member_count} members)"
+        for item in groups
     )
     return select_one(
         title,

@@ -46,6 +46,8 @@ from concord.menu_criterion_guidance import guide_native_criterion_set
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -75,6 +77,7 @@ from concord.menu_teacher_history import (
     teacher_recorded_instant,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -390,6 +393,8 @@ def _create_scale(
         return result.scoring_scale_id
     except CancelMenuAction:
         return None
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
         return None
@@ -509,6 +514,8 @@ def _revise_scale(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -554,6 +561,8 @@ def _browse_scales(activity: ActivitySummary) -> None:
         show_result("Scoring Scale Detail", tuple(lines))
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         show_result("Scoring Scale Error", (str(error),))
 
@@ -743,6 +752,8 @@ def _import_saved_scale(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -970,6 +981,8 @@ def _create_criterion_set(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -1116,6 +1129,8 @@ def _create_guided_criterion_set(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -1335,6 +1350,8 @@ def _revise_criterion_set_advanced(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -1397,6 +1414,8 @@ def _select_criterion_sets_advanced(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -1495,6 +1514,8 @@ def _browse_criterion_sets(activity: ActivitySummary) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         show_result("Criterion Set Error", (str(error),))
 
@@ -2058,6 +2079,8 @@ def _record_score(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -2078,9 +2101,7 @@ def _score_label(item: ScoreSummary, labels: ScoreTeacherLabels | None = None) -
     )
 
 
-def _revisable_score_label(
-    item: ScoreSummary, labels: ScoreTeacherLabels
-) -> str:
+def _revisable_score_label(item: ScoreSummary, labels: ScoreTeacherLabels) -> str:
     """Require exact human identity before offering an immutable replacement."""
     reference = item.target_reference
     target = labels.require_target(reference.target_kind, reference.target_id)
@@ -2137,7 +2158,8 @@ def _score_history_detail_lines(
         _score_history_label(selected, labels),
         "Exact scored scan version not recorded in Score metadata.",
         f"Score state: {'current' if selected.is_current else 'historical'}",
-        "Target: " + labels.target(
+        "Target: "
+        + labels.target(
             selected.target_reference.target_kind,
             selected.target_reference.target_id,
         ),
@@ -2147,9 +2169,7 @@ def _score_history_detail_lines(
         f"Scale version: {labels.scale_version(selected.scoring_scale_id)}",
         f"Session: {labels.session(selected.session_id)}",
         f"Disposition: {selected.disposition}",
-        "Value: " + (
-            "-" if selected.value is None else json.dumps(selected.value)
-        ),
+        "Value: " + ("-" if selected.value is None else json.dumps(selected.value)),
         f"Basis: {selected.basis}",
         f"Rationale: {detail.rationale or '-'}",
         f"Evidence Links: {len(detail.evidence_links)}",
@@ -2174,13 +2194,8 @@ def _browse_scores(activity: ActivitySummary) -> None:
             standards_library=_library(),
             current_only=False,
         )
-        labels = build_score_teacher_labels(
-            current, include_score_definitions=True
-        )
-        if any(
-            item.snapshot_revision != current.snapshot_revision
-            for item in scores
-        ):
+        labels = build_score_teacher_labels(current, include_score_definitions=True)
+        if any(item.snapshot_revision != current.snapshot_revision for item in scores):
             raise ConcordWorkflowConflictError(
                 "Score history changed before selection. Reopen the Activity."
             )
@@ -2208,6 +2223,8 @@ def _browse_scores(activity: ActivitySummary) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         show_result("Score Error", (str(error),))
 
@@ -2226,9 +2243,7 @@ def _revise_score(
         labels = build_score_teacher_labels(current, include_score_definitions=True)
         # Preflight every offered head. Read-only historical inspection
         # remains available when a historical definition is unresolvable.
-        candidate_labels = tuple(
-            _revisable_score_label(item, labels) for item in heads
-        )
+        candidate_labels = tuple(_revisable_score_label(item, labels) for item in heads)
         predecessor = select_one(
             "Revise a Score",
             heads,
@@ -2314,6 +2329,8 @@ def _revise_score(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -2417,6 +2434,8 @@ def _save_scale_as_preset(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -2680,6 +2699,8 @@ def _save_criterion_set_as_preset(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -2928,6 +2949,8 @@ def _use_existing_criterion_set(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -3165,6 +3188,8 @@ def _revise_criterion_set(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -3475,6 +3500,8 @@ def _use_saved_scoring_setup(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -3519,6 +3546,8 @@ def _continue_created_scale(
             _criterion_set_menu(_latest(activity), state)
         except CancelMenuAction:
             return
+        except (ReturnToMainMenu, QuitPDS):
+            raise
         except Exception as error:
             show_result(
                 "Native Scale Saved — Criteria Not Confirmed",
@@ -3538,6 +3567,8 @@ def _continue_created_scale(
         saved_id = _save_scale_id_as_preset(_latest(activity), state, scale_id)
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         show_result(
             "Native Scale Saved — Preset Outcome Not Confirmed",
@@ -3622,14 +3653,19 @@ def launch_assessment_setup_menu(
     """Configure how an Activity will be assessed without recording Scores."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Assessment Setup")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Assessment Setup", context_line=activity_context_label(activity.title)
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print("1. Use saved assessment setup")
         print("2. Criteria")
         print("3. Scoring scales")
@@ -3666,14 +3702,18 @@ def launch_score_menu(
     """Record, inspect, or revise explicit teacher Score judgments."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Score")
-        print(f"Activity: {activity.title}")
-        print()
+        context_line = activity_context_label(activity.title)
+        print_menu_header("Score", context_line=context_line)
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print("1. Record a Score")
         print("2. View Scores")
         print("3. Revise a Score")
@@ -3686,7 +3726,12 @@ def launch_score_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Score Help")
+            print_menu_header(
+                "Score Help",
+                context_line=(
+                    context_line if refreshed else "Activity context unverified"
+                ),
+            )
             print("Record explicit teacher-approved judgments here.")
             print("Assessment criteria and scales are configured under Plan.")
             print("Concord never infers a Score from evidence.")
@@ -3722,13 +3767,19 @@ def launch_scoring_menu(
     """Open the teacher-facing Criterion, Scale, and Score surface."""
     session_state = new_menu_session() if state is None else state
     while True:
+        refreshed = False
         try:
             activity = _latest(activity)
+            refreshed = True
         except Exception:
             pass
         clear_screen()
-        print_menu_header("Scoring")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Scoring", context_line=activity_context_label(activity.title)
+        )
+        if not refreshed:
+            print("Activity context could not be refreshed; selection is unverified.")
+            print()
         print(f"Orientation: {activity.scoring_orientation}")
         print()
         print("1. Use Saved Scoring Setup")

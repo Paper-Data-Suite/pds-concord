@@ -18,6 +18,8 @@ from concord.menu_context import CancelMenuAction, MenuSessionContext
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -33,6 +35,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -127,41 +130,42 @@ def _choose_existing(
 def _choose_assignee(
     activity: ActivitySummary,
 ) -> tuple[WorkflowAssigneeReference, str | None, str]:
-    clear_screen()
-    print_menu_header("Responsibility Assignee")
-    print("1. Student")
-    print("2. Group")
-    print_navigation()
-    print()
-    raw = input("Select an option: ").strip()
-    navigation = parse_menu_navigation(raw)
-    if navigation is ConcordMenuChoice.HELP:
+    while True:
         clear_screen()
-        print_menu_header("Responsibility Assignee Help")
-        print("Responsibilities may belong to one rostered student or to a Group.")
-        print(
-            "A Group assignee remains a Group; Concord does not synthesize a student."
-        )
+        print_menu_header("Responsibility Assignee")
+        print("1. Student")
+        print("2. Group")
+        print_navigation()
         print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw)
+        if navigation is ConcordMenuChoice.HELP:
+            clear_screen()
+            print_menu_header("Responsibility Assignee Help")
+            print("Responsibilities may belong to one rostered student or to a Group.")
+            print(
+                "A Group assignee remains a Group; "
+                "Concord does not synthesize a student."
+            )
+            print()
+            pause_for_user()
+            continue
+        if navigation is NavigationChoice.BACK:
+            raise CancelMenuAction
+        if raw == "1":
+            root = resolve_workspace_root()
+            student = choose_student(root, activity.class_id)
+            return (
+                core_student_participant(root, activity.class_id, student.student_id),
+                None,
+                f"{student.first_name} {student.last_name}",
+            )
+        if raw == "2":
+            groups = list_groups(activity.class_id, activity.activity_id)
+            group = choose_group(groups, title="Choose an Assignee Group")
+            return group_record_reference(group.group_id), group.group_id, group.label
+        print(navigation_hint_with_help())
         pause_for_user()
-        return _choose_assignee(activity)
-    if navigation is NavigationChoice.BACK:
-        raise CancelMenuAction
-    if raw == "1":
-        root = resolve_workspace_root()
-        student = choose_student(root, activity.class_id)
-        return (
-            core_student_participant(root, activity.class_id, student.student_id),
-            None,
-            f"{student.first_name} {student.last_name}",
-        )
-    if raw == "2":
-        groups = list_groups(activity.class_id, activity.activity_id)
-        group = choose_group(groups, title="Choose an Assignee Group")
-        return group_record_reference(group.group_id), group.group_id, group.label
-    print(navigation_hint_with_help())
-    pause_for_user()
-    return _choose_assignee(activity)
 
 
 def _choose_responsibility_preset() -> PresetSummary | None:
@@ -309,6 +313,8 @@ def _assign(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -378,6 +384,8 @@ def _save_responsibility_as_preset(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -450,6 +458,8 @@ def _end(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -514,6 +524,8 @@ def _reassign(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -525,9 +537,9 @@ def launch_responsibility_menu(
     """Manage Responsibility Assignments for one Activity."""
     while True:
         clear_screen()
-        print_menu_header("Responsibilities")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Responsibilities", context_line=activity_context_label(activity.title)
+        )
         print("1. List Responsibilities")
         print("2. Assign a Responsibility")
         print("3. End a Responsibility")
@@ -539,7 +551,10 @@ def launch_responsibility_menu(
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Responsibility Help")
+            print_menu_header(
+                "Responsibility Help",
+                context_line=activity_context_label(activity.title),
+            )
             print("Responsibilities record expected work, not proof it was fulfilled.")
             print()
             pause_for_user()

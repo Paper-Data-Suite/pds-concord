@@ -133,8 +133,18 @@ def validate(
     *,
     allow_dirty: bool,
     reuse_static_caches: bool = False,
+    legacy_core_wheel: Path | None = None,
 ) -> None:
     """Run tests, static checks, builds, package checks, and smoke validation."""
+    core_wheel = core_wheel.resolve()
+    legacy_filename = "pds_core-0.6.6-py3-none-any.whl"
+    if legacy_core_wheel is None:
+        if core_wheel.name != legacy_filename:
+            raise ValueError("Modern validation requires --legacy-core-wheel.")
+        legacy_core_wheel = core_wheel
+    legacy_core_wheel = legacy_core_wheel.resolve()
+    if legacy_core_wheel.name != legacy_filename:
+        raise ValueError("Historical smoke gates require the exact Core 0.6.6 wheel.")
     python = sys.executable
     timings: list[PhaseTiming] = []
     validation_started = perf_counter()
@@ -142,6 +152,11 @@ def validate(
         _run(
             [python, "scripts/verify_core_wheel.py", str(core_wheel), "--installed"],
             phase="Core wheel verification",
+            timings=timings,
+        )
+        _run(
+            [python, "scripts/verify_core_wheel.py", str(legacy_core_wheel)],
+            phase="Historical Core 0.6.6 wheel verification",
             timings=timings,
         )
         _run(
@@ -227,7 +242,18 @@ def validate(
             )
 
             wheel = str(wheels[0])
-            core = str(core_wheel)
+            # Existing installed smoke contracts intentionally pin Core 0.6.6.
+            core = str(legacy_core_wheel)
+            _run(
+                [
+                    python,
+                    "scripts/smoke_test_issue153_teacher_experience_wheel.py",
+                    wheel,
+                    str(core_wheel),
+                ],
+                phase="installed-wheel smoke: #153 teacher experience",
+                timings=timings,
+            )
             _run(
                 [python, "scripts/check_package.py", wheel],
                 phase="package content",
@@ -408,7 +434,7 @@ def validate(
                     "--work",
                     issue136_work,
                     "--core-wheel",
-                    str(core_wheel),
+                    str(legacy_core_wheel),
                 ],
                 phase="installed-wheel smoke: issue #136 Core 0.6.6 reader contract",
                 timings=timings,
@@ -442,6 +468,11 @@ def main() -> int:
     """Parse arguments and validate the repository."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--core-wheel", required=True, type=Path)
+    parser.add_argument(
+        "--legacy-core-wheel",
+        type=Path,
+        help="Exact Core 0.6.6 wheel for historical smokes when using Core 0.6.7.",
+    )
     parser.add_argument("--allow-dirty", action="store_true")
     parser.add_argument(
         "--reuse-static-caches",
@@ -456,6 +487,7 @@ def main() -> int:
         args.core_wheel,
         allow_dirty=args.allow_dirty,
         reuse_static_caches=args.reuse_static_caches,
+        legacy_core_wheel=args.legacy_core_wheel,
     )
     return 0
 

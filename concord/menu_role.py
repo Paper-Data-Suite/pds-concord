@@ -18,6 +18,8 @@ from concord.menu_context import CancelMenuAction, MenuSessionContext
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -33,6 +35,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -162,33 +165,33 @@ def _choose_existing(items: tuple[RoleSummary, ...], title: str) -> RoleSummary:
 
 
 def _choose_optional_group(activity: ActivitySummary) -> str | None:
-    groups = list_groups(activity.class_id, activity.activity_id)
-    if not groups:
-        return None
-    clear_screen()
-    print_menu_header("Role Group")
-    print("1. No Group")
-    print("2. Choose a Group")
-    print_navigation()
-    print()
-    raw = input("Select an option: ").strip()
-    navigation = parse_menu_navigation(raw)
-    if navigation is ConcordMenuChoice.HELP:
+    while True:
+        groups = list_groups(activity.class_id, activity.activity_id)
+        if not groups:
+            return None
         clear_screen()
-        print_menu_header("Role Group Help")
-        print("A Role may be Activity-wide or associated with one Group.")
+        print_menu_header("Role Group")
+        print("1. No Group")
+        print("2. Choose a Group")
+        print_navigation()
         print()
+        raw = input("Select an option: ").strip()
+        navigation = parse_menu_navigation(raw)
+        if navigation is ConcordMenuChoice.HELP:
+            clear_screen()
+            print_menu_header("Role Group Help")
+            print("A Role may be Activity-wide or associated with one Group.")
+            print()
+            pause_for_user()
+            continue
+        if navigation is NavigationChoice.BACK:
+            raise CancelMenuAction
+        if raw == "1":
+            return None
+        if raw == "2":
+            return choose_group(groups, title="Choose a Role Group").group_id
+        print(navigation_hint_with_help())
         pause_for_user()
-        return _choose_optional_group(activity)
-    if navigation is NavigationChoice.BACK:
-        raise CancelMenuAction
-    if raw == "1":
-        return None
-    if raw == "2":
-        return choose_group(groups, title="Choose a Role Group").group_id
-    print(navigation_hint_with_help())
-    pause_for_user()
-    return _choose_optional_group(activity)
 
 
 def _choose_role_preset() -> PresetSummary | None:
@@ -326,6 +329,8 @@ def _assign(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -400,6 +405,8 @@ def _save_role_as_preset(
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -473,6 +480,8 @@ def _end(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -535,6 +544,8 @@ def _reassign(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -543,9 +554,7 @@ def launch_role_menu(activity: ActivitySummary, state: MenuSessionContext) -> No
     """Manage contextual Role Assignments for one Activity."""
     while True:
         clear_screen()
-        print_menu_header("Roles")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header("Roles", context_line=activity_context_label(activity.title))
         print("1. List Roles")
         print("2. Assign a Role")
         print("3. End a Role")
@@ -557,7 +566,9 @@ def launch_role_menu(activity: ActivitySummary, state: MenuSessionContext) -> No
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Role Help")
+            print_menu_header(
+                "Role Help", context_line=activity_context_label(activity.title)
+            )
             print(
                 "Roles record an assignment, not proof of contribution or authorship."
             )

@@ -1,4 +1,4 @@
-"""Authenticate the exact released pds-core v0.6.6 wheel and installation."""
+"""Authenticate the exact admitted Core 0.6.6 and 0.6.7 releases."""
 
 from __future__ import annotations
 
@@ -19,6 +19,16 @@ EXPECTED_CORE_WHEEL_SHA256 = (
 )
 
 
+# Keep the historical floor constants above for the frozen 0.6.6 gates.
+CORE_RELEASES = {
+    EXPECTED_CORE_WHEEL_FILENAME: (EXPECTED_CORE_VERSION, EXPECTED_CORE_WHEEL_SHA256),
+    "pds_core-0.6.7-py3-none-any.whl": (
+        "0.6.7",
+        "f2e6cc3ce38683a9eb574782a6f61369be0f237ed4d19dd3e6a3fd55596dd0dd",
+    ),
+}
+
+
 class CoreVerificationError(ValueError):
     """Raised when a Core artifact or installation is not authoritative."""
 
@@ -31,19 +41,21 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_core_wheel(path: str | Path) -> None:
-    """Verify the exact filename, bytes, ZIP structure, and wheel metadata."""
+def verify_core_wheel(path: str | Path) -> str:
+    """Authenticate one admitted release; return its verified version."""
     wheel = Path(path)
-    if wheel.name != EXPECTED_CORE_WHEEL_FILENAME:
+    release = CORE_RELEASES.get(wheel.name)
+    if release is None:
         raise CoreVerificationError(
-            f"Expected {EXPECTED_CORE_WHEEL_FILENAME!r}, got {wheel.name!r}."
+            f"Expected one of {', '.join(CORE_RELEASES)}, got {wheel.name!r}."
         )
+    expected_version, expected_digest = release
     if not wheel.is_file():
         raise CoreVerificationError(f"Core wheel does not exist: {wheel}")
     actual_digest = _sha256(wheel)
-    if actual_digest != EXPECTED_CORE_WHEEL_SHA256:
+    if actual_digest != expected_digest:
         raise CoreVerificationError(
-            f"Core wheel SHA-256 mismatch: expected {EXPECTED_CORE_WHEEL_SHA256}, "
+            f"Core wheel SHA-256 mismatch: expected {expected_digest}, "
             f"got {actual_digest}."
         )
     try:
@@ -71,16 +83,22 @@ def verify_core_wheel(path: str | Path) -> None:
         ) from error
     if metadata["Name"] != CORE_DISTRIBUTION_NAME:
         raise CoreVerificationError("Core wheel distribution name is not pds-core.")
-    if metadata["Version"] != EXPECTED_CORE_VERSION:
-        raise CoreVerificationError("Core wheel version is not exactly 0.6.6.")
-
-
-def verify_installed_core() -> None:
-    """Verify installed metadata and the imported package in this environment."""
-    version = importlib.metadata.version(CORE_DISTRIBUTION_NAME)
-    if version != EXPECTED_CORE_VERSION:
+    if metadata["Version"] != expected_version:
         raise CoreVerificationError(
-            f"Installed pds-core must be exactly 0.6.6; found {version}."
+            f"Core wheel version is not exactly {expected_version}."
+        )
+    return expected_version
+
+
+def verify_installed_core(expected_version: str | None = None) -> None:
+    """Verify installed identity; a supplied version must match exactly."""
+    version = importlib.metadata.version(CORE_DISTRIBUTION_NAME)
+    admitted = {release[0] for release in CORE_RELEASES.values()}
+    if version not in admitted:
+        raise CoreVerificationError(f"Installed pds-core is not admitted: {version}.")
+    if expected_version is not None and version != expected_version:
+        raise CoreVerificationError(
+            f"Installed pds-core must be exactly {expected_version}; found {version}."
         )
     import pds_core
 
@@ -111,6 +129,33 @@ def verify_installed_core() -> None:
         )
 
 
+def verify_installed_wheel(path: str | Path) -> str:
+    """Authenticate the artifact and compare its package files to the install."""
+    wheel = Path(path)
+    expected_version = verify_core_wheel(wheel)
+    verify_installed_core(expected_version)
+    distribution = importlib.metadata.distribution(CORE_DISTRIBUTION_NAME)
+    count = 0
+    with zipfile.ZipFile(wheel) as archive:
+        for member in archive.infolist():
+            if member.is_dir() or not member.filename.startswith(
+                ("pds_core/", "paper_data_suite/")
+            ):
+                continue
+            installed = Path(str(distribution.locate_file(member.filename)))
+            if not installed.is_file() or installed.read_bytes() != archive.read(
+                member
+            ):
+                raise CoreVerificationError(
+                    f"Installed Core package file differs from wheel: {member.filename}"
+                )
+            count += 1
+    if count == 0:
+        raise CoreVerificationError("No Core package files were verified.")
+    print(f"Verified Core {expected_version}: {count} installed package files.")
+    return expected_version
+
+
 def main() -> int:
     """Run artifact verification or installed-distribution verification."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -119,9 +164,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.wheel is None and not args.installed:
         parser.error("provide a wheel path, --installed, or both")
-    if args.wheel is not None:
+    if args.wheel is not None and args.installed:
+        verify_installed_wheel(args.wheel)
+    elif args.wheel is not None:
         verify_core_wheel(args.wheel)
-    if args.installed:
+    elif args.installed:
         verify_installed_core()
     return 0
 

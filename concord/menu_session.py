@@ -7,6 +7,8 @@ from concord.menu_context import CancelMenuAction, MenuSessionContext
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -22,6 +24,7 @@ from concord.menu_prompts import (
 )
 from concord.menu_standards_context import standards_kwargs_for_activity
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -66,17 +69,17 @@ def _choose_session_status(activity: ActivitySummary, session: SessionSummary) -
         )
     )
     return select_one(
-        (
-            "Edit Session Status\n"
-            f"Activity: {activity.title} ({activity.activity_id})\n"
-            f"Class: {activity.class_id}\n"
-            f"Session: {session.sequence}: {session.label or 'Unlabeled session'}\n"
-            f"Session ID: {session.session_id}\n"
-            f"Current status: {session.status}\n"
-            f"Snapshot: {activity.snapshot_revision}"
-        ),
+        "Edit Session Status",
         _SESSION_STATUS_CHOICES,
         labels,
+        intro_lines=(
+            f"Activity: {activity.title} ({activity.activity_id})",
+            f"Class: {activity.class_id}",
+            f"Session: {session.sequence}: {session.label or 'Unlabeled session'}",
+            f"Session ID: {session.session_id}",
+            f"Current status: {session.status}",
+            f"Snapshot: {activity.snapshot_revision}",
+        ),
         help_text=(
             "Select a Concord Session status, not an Activity status. "
             "This does not set actual/scheduled timestamps, create an evidence "
@@ -196,6 +199,8 @@ def _add(activity: ActivitySummary, state: MenuSessionContext) -> None:
         )
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -301,6 +306,8 @@ def _edit_field(
         show_result("Session Result", tuple(receipt_lines))
     except CancelMenuAction:
         return
+    except (ReturnToMainMenu, QuitPDS):
+        raise
     except Exception as error:
         _handle_error(activity, error)
 
@@ -362,9 +369,9 @@ def launch_session_menu(activity: ActivitySummary, state: MenuSessionContext) ->
     """Manage Sessions for one open Activity."""
     while True:
         clear_screen()
-        print_menu_header("Sessions")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Sessions", context_line=activity_context_label(activity.title)
+        )
         print("1. List Sessions")
         print("2. Add a Session")
         print("3. Edit a Session")
@@ -374,7 +381,9 @@ def launch_session_menu(activity: ActivitySummary, state: MenuSessionContext) ->
         navigation = parse_menu_navigation(choice)
         if navigation is ConcordMenuChoice.HELP:
             clear_screen()
-            print_menu_header("Session Help")
+            print_menu_header(
+                "Session Help", context_line=activity_context_label(activity.title)
+            )
             print(
                 "Sessions preserve the time/context boundaries of collaboration work."
             )

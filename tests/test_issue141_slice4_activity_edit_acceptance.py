@@ -213,7 +213,6 @@ def test_numbered_edit_menu_dispatches_exactly_one_route(
     dispatched: list[str] = []
     monkeypatch.setattr("builtins.input", lambda _: choice)
     monkeypatch.setattr(menu, "clear_screen", lambda: None)
-    monkeypatch.setattr(menu, "print_menu_header", lambda _: None)
     monkeypatch.setattr(menu, "print_navigation", lambda: None)
     monkeypatch.setattr(
         menu,

@@ -47,6 +47,8 @@ from concord.menu_context import CancelMenuAction, MenuSessionContext
 from concord.menu_navigation import (
     ConcordMenuChoice,
     NavigationChoice,
+    QuitPDS,
+    ReturnToMainMenu,
     navigation_hint_with_help,
     parse_menu_navigation,
 )
@@ -62,6 +64,7 @@ from concord.menu_student_feedback import (
     launch_student_feedback_distribution_menu,
 )
 from concord.menu_ui import (
+    activity_context_label,
     clear_screen,
     pause_for_user,
     print_menu_header,
@@ -747,9 +750,9 @@ def _sharing_setup_status(activity: ActivitySummary) -> None:
 def _launch_sharing_setup_menu(activity: ActivitySummary) -> None:
     while True:
         clear_screen()
-        print_menu_header("Set Up Sharing")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header(
+            "Set Up Sharing", context_line=activity_context_label(activity.title)
+        )
         print("1. View sharing setup")
         print("2. Set up this Activity for sharing")
         print("3. Update sharing setup")
@@ -888,9 +891,7 @@ def launch_share_results_menu(
     """Open the focused teacher-facing result-sharing surface."""
     while True:
         clear_screen()
-        print_menu_header("Share")
-        print(f"Activity: {activity.title}")
-        print()
+        print_menu_header("Share", context_line=activity_context_label(activity.title))
         print("1. Set up sharing")
         print("2. Review what will be shared")
         print("3. Share results")
@@ -937,6 +938,8 @@ def launch_share_results_menu(
                 pause_for_user()
         except CancelMenuAction:
             continue
+        except (ReturnToMainMenu, QuitPDS):
+            raise
         except Exception as error:
             _handle_error(error)
 
@@ -948,8 +951,9 @@ def launch_publication_menu(
     """Open the deliberate Activity-scoped Academic Publication surface."""
     while True:
         clear_screen()
-        print_menu_header("Academic Publication")
-        print(f"Activity: {activity.title}")
+        print_menu_header(
+            "Academic Publication", context_line=activity_context_label(activity.title)
+        )
         print(f"Class: {activity.class_id}")
         print()
         print("1. Registration status")
@@ -1005,5 +1009,7 @@ def launch_publication_menu(
                 pause_for_user()
         except CancelMenuAction:
             continue
+        except (ReturnToMainMenu, QuitPDS):
+            raise
         except Exception as error:
             _handle_error(error)
