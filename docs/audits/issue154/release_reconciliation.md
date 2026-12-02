@@ -1,0 +1,48 @@
+# #154 — release and active-documentation reconciliation candidate
+
+Baseline: #153 merged commit `2c9030bb7f74798c54bc090af30bd92c8511eee7`, tree
+`bea6a75e0fbddf898f915264834a58e03b798bba`. Local reconciliation 94/94 and post-merge CI
+[46782499277](https://github.com/Paper-Data-Suite/pds-concord/actions/runs/46782499277)
+16/16 passed.
+
+## Published identity (GitHub release metadata and annotated tag targets)
+
+| Release | Published UTC | Exact source commit |
+| --- | --- | --- |
+| v0.3.3 | 2026-10-17 20:37:57 | `6472215e43a740d195257ecbe6b099b2d0648df5` |
+| v0.3.4 | 2026-10-19 00:27:41 | `68ddd804d2733fa900ee396ac7a2ba6bd98aa819` |
+
+v0.3.4 release API reports wheel SHA-256
+`35fbebf4338420c83047f0cb4a09d06b22bb493abf4d67e6082e59ae4fc35b23`
+and sdist SHA-256
+`337b62e9f284ec1a54ad86116aa654c18591318e55637128297a80135208b95f`.
+#136 records independent artifact verification and exact-main CI.
+This audit confirms published metadata, not a new fresh-download byte check.
+Core 0.6.6 and 0.6.7 release API wheel digests match the current verifier.
+No historical tags or published assets are changed.
+
+## Dispositions
+
+- README distinguishes current development from the published 0.3.4 artifact.
+- CHANGELOG restores 0.3.3 from the published release and marks 0.3.4 published;
+  an initial unreleased section does not purport to be the final release notes
+  for the entire teacher-first reliability milestone.
+- Release notes and checklist distinguish verified publication from unchecked
+  physical witnesses. Original historical checkbox states remain intact.
+- SECURITY carries forward the latest-published-release support policy without
+  promising a backport period or broader dependency support.
+- Keep Pre-Alpha classifier for now: the project remains pre-1.0 and #155,
+  #159 and #162 are outstanding; published artifacts and green CI alone do
+  not establish a broader maturity commitment. Reconsider during final release
+  review rather than silently changing metadata here.
+- Current verification guide and wrapper support both authentic Core releases;
+  historical #93 measurements remain historical.
+- #153 historical acceptance ledger links superseding review and closure.
+
+## Remaining acceptance
+
+Candidate documentation checks, exact examples in disposable clean
+environments (including published artifact verification, both Core baselines,
+wrapper forwarding and cross-platform instructions), broader active-doc
+inventory and independent review remain pending. No runtime or dependency
+changes, classifier/version bump, release or merge authorization.

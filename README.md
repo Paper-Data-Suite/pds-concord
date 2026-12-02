@@ -1,14 +1,19 @@
 # pds-concord
 
 Concord is the Paper Data Suite module for paper-first, human-reviewed evidence
-created during collaborative classroom Activities. Historical released artifacts
-retain their original qualification evidence. Current source is the v0.3.2
-release candidate and requires `pds-core>=0.6.5,<0.7`; Issue #129 uses Core
-0.6.5's producer reader-contract metadata while preserving existing Concord
-workspace and manifest contracts. The neutral `grouping_signal_set_v1` contract introduced in
-Core 0.6.1 remains the grouping-signal boundary consumed by Concord. Official
-release artifacts are distributed through GitHub Releases only after independent
-review, hosted CI, merge, and exact-main requalification.
+created during collaborative classroom Activities. The latest published Concord release is
+[v0.3.4](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4)
+(2026-10-19 UTC). This main-branch README describes development source after
+that release; its package version remains 0.3.4, but builds from main are not
+the published v0.3.4 artifacts. Current development requires
+`pds-core>=0.6.6,<0.7`; official Core 0.6.6 and 0.6.7 are qualified.
+Shared Core headers and Notes & Tasks adoption (#153) is unreleased Concord
+development work, available in the qualified source with Core 0.6.7; genuine
+Core 0.6.6 retains the pre-contract workflow. Historical released artifacts
+retain their original qualification evidence. The neutral
+`grouping_signal_set_v1` contract introduced in Core 0.6.1 remains Concord's
+grouping-signal boundary. Official release artifacts are distributed through
+GitHub Releases, not implicitly through a package index.
 
 The package now includes the collaboration-context workflow required to create
 and manage Activities, Sessions, Groups, contextual Group Memberships, Roles,
@@ -103,26 +108,31 @@ qualification provenance rather than downstream semantic compatibility.
 
 ## Requirements and installation
 
-Current Concord development requires Python 3.11 or newer and
-`pds-core>=0.6.5,<0.7`. Core is distributed as authenticated GitHub Release
-artifacts rather than through PyPI. For the v0.3.2 release candidate, download
-`pds_core-0.6.5-py3-none-any.whl` from the
-[pds-core v0.6.5 release](https://github.com/Paper-Data-Suite/pds-core/releases/tag/v0.6.5).
-When qualifying the immutable grouping-signal fixture asset, continue to use
-`pds-core-0.6.1-grouping-signal-fixtures.zip` from the historical
-[pds-core v0.6.1 release](https://github.com/Paper-Data-Suite/pds-core/releases/tag/v0.6.1).
-Then verify/install the Core 0.6.5 wheel before installing Concord from source:
+Python 3.11 or newer is declared; Python 3.11–3.14 are tested on Ubuntu
+and Windows. The runtime dependency is `pds-core>=0.6.6,<0.7`. The current
+development verifier admits the exact published 0.6.6 and 0.6.7 wheels,
+not arbitrary future releases in the dependency range.
 
-```powershell
-python scripts/verify_core_wheel.py path\to\pds_core-0.6.5-py3-none-any.whl
-python scripts/verify_core_grouping_fixtures.py path\to\pds-core-0.6.1-grouping-signal-fixtures.zip
-python -m pip install path\to\pds_core-0.6.5-py3-none-any.whl
-python -m pip install -e ".[dev]"
-```
+For the published Concord v0.3.4 wheel, use its
+[GitHub release assets](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4)
+and the instructions at that release tag. Compare wheel and source archive
+SHA-256 values with the attached `SHA256SUMS.txt` before installing.
+Do not treat a freshly built main-branch wheel with the same version as
+the published wheel.
 
-Historical release tags retain their original Core qualification artifacts and
-release evidence. The active verifier authenticates only the exact Core 0.6.5
-wheel required by the current v0.3.1 release boundary.
+For current source setup, download the official Core wheels and grouping
+fixture archive into a dedicated directory outside the checkout:
+
+- [Core 0.6.6](https://github.com/Paper-Data-Suite/pds-core/releases/tag/v0.6.6):
+  `pds_core-0.6.6-py3-none-any.whl` (historical installed gates).
+- [Core 0.6.7](https://github.com/Paper-Data-Suite/pds-core/releases/tag/v0.6.7):
+  `pds_core-0.6.7-py3-none-any.whl` (shared teacher experience).
+- [Core 0.6.1 fixtures](https://github.com/Paper-Data-Suite/pds-core/releases/tag/v0.6.1):
+  `pds-core-0.6.1-grouping-signal-fixtures.zip` (immutable test fixture).
+
+See the [current installation and verification guide](docs/development/current-verification.md)
+for clean-environment commands, artifact digests and both complete validator
+invocations. Historical release tags and their release evidence remain unchanged.
 
 ## Teacher menu
 
@@ -532,23 +542,19 @@ Canonical persistence and recovery rules remain documented in the
 ## Validation
 
 Run focused checks with `python -m pytest`, `python -m ruff check .`, and
-`python -m mypy`. Run the complete repository validation on Windows with:
+`python -m mypy` in the verified development environment. The current
+[installation and verification guide](docs/development/current-verification.md)
+contains the exact Windows and cross-platform complete validation commands.
+Core 0.6.7 complete qualification requires the official 0.6.6 wheel for
+historically pinned installed smokes. A 0.6.6-only invocation remains supported.
 
-```powershell
-.\run_tests.ps1 -CoreWheel path\to\pds_core-0.6.5-py3-none-any.whl
-```
-
-The cross-platform equivalent is:
-
-```text
-python scripts/validate_repository.py --core-wheel <wheel>
-```
-
-The validator authenticates the exact Core v0.6.5 wheel, runs pytest, Ruff,
-strict Mypy, documentation checks, package builds, Twine validation, package
-inspection, isolated installed-wheel workflow/menu/public-reader smoke tests, and
-the full installed Activity-to-publication producer acceptance before
-`git diff --check`.
+The validator authenticates Core and grouping fixtures, verifies installed
+Core package bytes, runs pytest, Ruff, strict Mypy, documentation checks,
+package builds, Twine, package inspection and isolated installed-wheel
+acceptance, including #153 and the historical #136 reader contract.
+The CI matrix covers both Core versions on Ubuntu and Windows with Python
+3.11–3.14 (16 lanes; four complete). Automated qualification is not physical
+classroom acceptance or a release authorization.
 
 Core exposes routing through `paper_data_suite.modules` and publication through
 `paper_data_suite.publication_producers`. These remain independent integration

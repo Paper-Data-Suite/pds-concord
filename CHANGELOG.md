@@ -4,11 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-## 0.3.4 - 2026-10-18 (candidate)
+- #153: adopt released Core 0.6.7 shared headers and Notes & Tasks at two
+  explicitly eligible choice boundaries, with genuine 0.6.6 fallback;
+  improve local navigation, clearing, conflict recovery, classroom dates
+  and technical-details disclosure. Preserve existing academic authority.
+- #153: qualify both official Core releases across 16 OS/Python CI lanes
+  and retain the historical Core 0.6.6 installed acceptance contracts.
+- #154: reconcile release history, supported-version policy and active
+  verification instructions without changing the package version or
+  dependency range.
+
+Other post-v0.3.4 development work is tracked in
+[the teacher-first reliability umbrella](https://github.com/Paper-Data-Suite/pds-concord/issues/139);
+the unreleased release summary is not yet exhaustive.
+
+## 0.3.4 - 2026-10-19 (UTC publication)
 
 ### Fixed
 
 - #136: teacher-menu standards context on mixed and standards-backed Activities.
+- Normalize student-feedback combined-PDF metadata for deterministic output.
 
 ### Added
 
@@ -21,6 +36,30 @@ All notable changes to this project will be documented in this file.
 
 - Requires Core v0.6.6 or later within the supported `pds-core>=0.6.6,<0.7` range.
 
+
+Published from `68ddd804d2733fa900ee396ac7a2ba6bd98aa819` (PR #137).
+See the [official release](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4).
+
+## 0.3.3 - 2026-10-17 (UTC publication)
+
+### Changed
+
+- #134: teacher-readable, disambiguated choices and chronology for
+  routed scans, historical Artifact assemblies, Reviews, Scores, Packets
+  and publication history, preserving exact evidence identity.
+- Use released Core 0.6.6 viewer-safe Windows opening for deep local paths;
+  report launch requests truthfully rather than claiming display.
+- Preserve the public academic-result manifest and reader v1 contracts,
+  immutable evidence, authorization and native workspace compatibility.
+
+### Compatibility
+
+- Requires `pds-core>=0.6.6,<0.7`; Python 3.11–3.14 covered by CI.
+- Physical Windows PDF, deep HTML and folder opening is reported in the
+  published release; this is not a general physical classroom qualification.
+
+Published from `6472215e43a740d195257ecbe6b099b2d0648df5` (PR #135).
+See the [official release](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.3).
 
 ## 0.3.2 - 2026-10-10
 
