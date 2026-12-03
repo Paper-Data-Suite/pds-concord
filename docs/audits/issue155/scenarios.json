@@ -1,0 +1,244 @@
+{
+  "schema": "concord.issue155.scenarios/1",
+  "baseline": "2920fdf317883aad43895e36497aa159fe9c69b5",
+  "baseline_tree": "b52bcac5c6ce47a79c26f761242bdab13c10254d",
+  "scope": "draft inventory; no new scenario accepted",
+  "classes": [
+    {
+      "id": "issue140-synthetic-period2",
+      "students": 29,
+      "cluster_sizes": [
+        5,
+        5,
+        5,
+        5,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "issue140-synthetic-period4",
+      "students": 30,
+      "cluster_sizes": [
+        6,
+        5,
+        5,
+        3,
+        6,
+        5
+      ]
+    }
+  ],
+  "core_versions": [
+    "0.6.6",
+    "0.6.7"
+  ],
+  "scenarios": [
+    {
+      "id": "A1",
+      "requirement": "baseline and capability inventory",
+      "slice": "A",
+      "menu_route": "audit baseline / authenticate releases",
+      "prior_evidence": "source inventory only",
+      "references": [
+        "docs/audits/issue140/slice4c_handoff.md",
+        "docs/audits/issue153/acceptance_ledger_g1b.md",
+        "docs/development/current-verification.md"
+      ],
+      "gap": "Audit and authentication references; current capability receipts still required.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "A2",
+      "requirement": "strict driver and synthetic fixture",
+      "slice": "A",
+      "menu_route": "real CLI root → management → selection → Activity → back / new session",
+      "prior_evidence": "new test pending execution",
+      "references": [
+        "tests/issue140_slice2_fixtures.py",
+        "tests/test_menu_foundation.py",
+        "tests/test_issue155_slice_a_harness.py"
+      ],
+      "gap": "Prior fixture seeds source Activity; new witness does not qualify creation.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "B1",
+      "requirement": "two-class six-Cluster preparation",
+      "slice": "B",
+      "menu_route": "Activity Management → Create Classroom Activity → Plan → Prepare",
+      "prior_evidence": "service-level positive",
+      "references": [
+        "tests/test_issue136_slice6a_classroom_acceptance.py",
+        "tests/test_issue136_slice7b_packet_pds2_acceptance.py",
+        "tests/issue140_slice2_fixtures.py"
+      ],
+      "gap": "Prior 29-student grouping/packet services; actual menu creation and both layouts in one journey pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "B2",
+      "requirement": "assessment reuse and restart",
+      "slice": "B",
+      "menu_route": "guided reuse and Continue setup",
+      "prior_evidence": "service integration and mocked menu",
+      "references": [
+        "tests/test_issue145_slice6_two_class_integration.py",
+        "tests/test_issue150_slice5_resume.py",
+        "scripts/smoke_test_issue150_reuse_wheel.py"
+      ],
+      "gap": "Prior reuse and mocked restart; actual menu-driven cross-class handoff and process restart pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "C1",
+      "requirement": "synthetic returned scan retention/routing and assembly",
+      "slice": "C",
+      "menu_route": "Collect → shared Scan Routing → Assemble returned work",
+      "prior_evidence": "service route and mocked handoff",
+      "references": [
+        "tests/test_issue136_slice7b_packet_pds2_acceptance.py",
+        "tests/test_issue151_slice2_scan_routing_handoff.py",
+        "tests/test_issue151_slice3_assembly_preflight.py"
+      ],
+      "gap": "Direct retained-scan route witness is not actual intake/decoder/menu chain.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "C2",
+      "requirement": "attribution and version recovery",
+      "slice": "C",
+      "menu_route": "Collect → Review attribution → Open returned work",
+      "prior_evidence": "targeted prior witnesses",
+      "references": [
+        "tests/test_issue151_slice3b_saved_versions.py",
+        "tests/test_issue151_slice4_attribution_guard.py",
+        "tests/test_issue151_slice5b_recovery_identity.py"
+      ],
+      "gap": "Integrate confirmed real returned state with actual selections.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "D1",
+      "requirement": "individual and distinct local Cluster Score",
+      "slice": "D",
+      "menu_route": "Review → Moderation → Score",
+      "prior_evidence": "native records and partially substituted menu choices",
+      "references": [
+        "tests/test_issue152_slice1e_real_individual_cluster_scores.py",
+        "tests/test_issue136_slice6b_scoring_publication_acceptance.py"
+      ],
+      "gap": "Drive ordinary choices on the same returned-evidence chain.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "D2",
+      "requirement": "mode/typed Scale/label and class boundaries",
+      "slice": "D",
+      "menu_route": "Score / selection / non-score dispositions",
+      "prior_evidence": "targeted service and preparation tests",
+      "references": [
+        "tests/test_issue152_slice1k2_class_isolation.py",
+        "tests/test_issue152_slice1k3_acceptance_matrix.py",
+        "tests/test_issue152_slice1b_essential_score_labels.py"
+      ],
+      "gap": "Actual consequential menu-mode matrix and negative deltas pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "E1",
+      "requirement": "registration/publication and historical reader",
+      "slice": "E",
+      "menu_route": "Share → explicit academic registration/publication",
+      "prior_evidence": "installed service-level lifecycle",
+      "references": [
+        "scripts/verify_installed_producer_acceptance.py",
+        "tests/test_issue136_slice6b_scoring_publication_acceptance.py"
+      ],
+      "gap": "Reuse public verification; teacher menu publication from D pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "E2",
+      "requirement": "released Meridian downstream boundary",
+      "slice": "E",
+      "menu_route": "installed Core discovery → released consumer",
+      "prior_evidence": "not yet verified",
+      "references": [
+        "tests/test_suite_interoperability_issue68.py",
+        "scripts/verify_installed_producer_acceptance.py"
+      ],
+      "gap": "Inventory available authentic Meridian wheel and compatible public reader; do not infer installed Meridian acceptance.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "F1",
+      "requirement": "adversarial recovery/isolation",
+      "slice": "F",
+      "menu_route": "consequential B–E boundaries",
+      "prior_evidence": "targeted prior witnesses",
+      "references": [
+        "tests/test_issue150_slice5_resume.py",
+        "tests/test_issue152_slice1k2_class_isolation.py",
+        "tests/test_issue153_slice_d1_conflict_recovery.py"
+      ],
+      "gap": "Full integrated failure matrix, restart and exact allowed deltas pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "F2",
+      "requirement": "shared UX and context restoration",
+      "slice": "F",
+      "menu_route": "root/nested/Notes opt-ins",
+      "prior_evidence": "actual Core integration plus targeted navigation",
+      "references": [
+        "tests/test_issue153_slice_f_notes_integration.py",
+        "tests/test_issue153_slice_d3a_classroom_navigation.py",
+        "scripts/smoke_test_issue153_teacher_experience_wheel.py"
+      ],
+      "gap": "Requalify applicable authentic release capabilities in journey; no simulated Suite pass.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "G1",
+      "requirement": "installed candidate and published-reference lanes",
+      "slice": "G",
+      "menu_route": "isolated noneditable installation / full validator",
+      "prior_evidence": "existing installed harness",
+      "references": [
+        "scripts/validate_repository.py",
+        "scripts/smoke_test_issue153_teacher_experience_wheel.py",
+        "scripts/verify_installed_producer_acceptance.py"
+      ],
+      "gap": "No current #155 end-to-end installed chain yet.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "G2",
+      "requirement": "receipt/CI/audit handoff",
+      "slice": "G",
+      "menu_route": "automated command / evidence ledger",
+      "prior_evidence": "planned",
+      "references": [
+        "tests/conftest.py",
+        "docs/audits/issue154/release_reconciliation.md"
+      ],
+      "gap": "Final receipts, measured CI placement and independent handoff pending.",
+      "status": "NOT_RUN",
+      "owner": "Concord #155"
+    }
+  ]
+}
