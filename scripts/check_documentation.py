@@ -1368,11 +1368,16 @@ def check_documentation() -> None:
     integration = (
         ROOT / "docs" / "design" / "pds-core-integration-requirements.md"
     ).read_text(encoding="utf-8")
-    if "Current development Core baseline:** `pds-core` 0.6.3" not in integration:
-        failures.append(
-            "Integration requirements do not identify Core v0.6.3 "
-            "for v0.3 development."
-        )
+    for phrase in (
+        "Current development Core baseline:** `pds-core>=0.6.6,<0.7`",
+        "Historical v0.3.0 qualification baseline:** `pds-core` 0.6.3",
+        "exact 0.6.6 and 0.6.7 wheels qualified",
+    ):
+        if phrase not in integration:
+            failures.append(
+                "Integration requirements missing active/historical boundary "
+                f"{phrase!r}."
+            )
     contracts = (ROOT / "docs" / "design" / "conceptual-data-contracts.md").read_text(
         encoding="utf-8"
     )

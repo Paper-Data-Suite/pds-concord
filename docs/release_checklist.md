@@ -1,5 +1,9 @@
 # Concord v0.3.0 release checklist
 
+**Historical release record.** For current source setup and validation use the
+[current verification guide](development/current-verification.md). The
+release-specific Core 0.6.3 commands and evidence below are retained unchanged.
+
 The qualification Core artifact is:
 
 ```text

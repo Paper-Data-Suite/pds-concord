@@ -61,3 +61,27 @@ The wrapper correctly propagated the validator's nonzero exit.
 Subsequent validator phases were not reached. Reuse the disposable
 environment for targeted requalification; complete candidate CI remains
 required.
+
+## Targeted repair and active-document inventory
+
+Repaired candidate `2aa48f71f4d4d99f82751c7d101b32cb645668de`: Windows targeted tests 12/12
+passed in 2.67 s; Ruff lint and documentation validation passed; worktree
+clean. [CI run 47009418568](https://github.com/Paper-Data-Suite/pds-concord/actions/runs/47009418568)
+passed 16/16 jobs, including four complete lanes with fresh Core release
+inputs. The previous local wrapper run exercised the documented setup and
+propagated the correct failure status; final complete automated coverage
+is supplied by CI rather than repeating the local full suite.
+The extra repository-wide Ruff format check was not a canonical gate and
+reported pre-existing formatting differences; no broad reformat was applied.
+
+Additional inventory reviewed the active docs index, integration architecture,
+CLI contract, installed lifecycle guide, release checklist and validation
+performance guide. Corrected active dependency language, retained historical
+0.6.0/0.6.3 baselines, and reconciled the documentation validator's outdated
+assertion. The CLI contract had no stale Core version pins in the inspected
+version/installation references. The published v0.3.4 guide now records all
+three official artifact digests. Other versioned historical evidence remains
+historical, not current executable guidance.
+
+Remaining: final candidate targeted validation, fresh-download digest and
+checksum-manifest verification, final CI, review and merge authorization.

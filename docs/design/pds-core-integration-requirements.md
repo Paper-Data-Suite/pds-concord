@@ -1,6 +1,6 @@
 # PDS Core Integration Requirements
 
-**Status:** Accepted integration architecture record; Core v0.6.3 is the current v0.3 development baseline
+**Status:** Accepted integration architecture record; current dependency reconciliation below
 **Project:** Paper Data Suite
 **Module:** `pds-concord`
 **Issue:** `Paper-Data-Suite/pds-concord#10`
@@ -10,8 +10,9 @@
 **Core v0.6 reconciliation:** August 4, 2026
 **Core v0.6.1 grouping-signal reconciliation:** August 19, 2026
 **Core v0.6.3 dependency-baseline reconciliation:** August 26, 2026
-**Revision:** 6 — preserves the released Core v0.6.0 routing/registry history, the additive Core v0.6.1 grouping-signal boundary, and reconciles active development to Core v0.6.3
-**Current development Core baseline:** `pds-core` 0.6.3, Python 3.11+
+**Revision:** 7 — preserves the revision 6 historical architecture and updates the active dependency baseline (#154)
+**Current development Core baseline:** `pds-core>=0.6.6,<0.7`; exact 0.6.6 and 0.6.7 wheels qualified; Python 3.11–3.14 tested
+**Historical v0.3.0 qualification baseline:** `pds-core` 0.6.3
 **Historical v0.2.0 qualification baseline:** `pds-core` 0.6.0
 
 ## 1. Purpose
@@ -53,12 +54,12 @@ Concord still must implement and validate its own behavior before claiming
 routing or publication support; the Core release does not make Concord routable
 or a publication producer automatically.
 
-For the active v0.3 development line, current Core v0.6.3 preserves the neutral
+The earlier v0.3.0 qualification against Core v0.6.3 preserved the neutral
 `grouping_signal_set_v1` interchange introduced in Core v0.6.1 without changing
 the established v0.6 routing or academic-registry ownership. Concord consumes that interchange only
 through Core's public model, CSV, storage, and diagnostic APIs and does not
 import Meridian. See `docs/v0.3.0-core-grouping-signal-integration.md` for the
-current grouping-signal qualification boundary. The historical v0.2.0 release
+historical grouping-signal qualification boundary. The historical v0.2.0 release
 qualification against Core v0.6.0 remains unchanged.
 
 Issue #64's reusable Role, Responsibility, Criterion Set, and Scoring Scale
@@ -2167,12 +2168,21 @@ Concord declares:
 
 ```toml
 dependencies = [
-    "pds-core>=0.6,<0.7"
+    "pds-core>=0.6.6,<0.7"
 ]
 ```
 
-The package baseline authenticates exact Core v0.6.0 artifacts in CI while the
-runtime range allows a later compatible 0.6.x patch release.
+The current development verifier authenticates the exact published Core 0.6.6
+and 0.6.7 wheels in CI; other versions within the runtime range are not
+automatically qualified. See the
+[current verification guide](../development/current-verification.md).
+Historical release-specific qualification remains unchanged.
+
+Core 0.6.7 additionally owns shared teacher headers, Notes command parsing,
+Notes records and the Notes menu. Concord consumes declared public capabilities
+at the bounded #153 surfaces, preserves genuine Core 0.6.6 behavior and does
+not substitute its own Core-owned implementation. See the
+[#153 acceptance record](../audits/issue153/acceptance_ledger_g1b.md).
 
 ### 18.4 Contract axes
 

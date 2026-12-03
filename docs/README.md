@@ -13,6 +13,24 @@ Concord is the Paper Data Suite module responsible for paper-first evidence gene
 
 ## Current Status
 
+The latest published release is
+[v0.3.4](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4).
+Main contains unreleased development work and retains the 0.3.4 package
+version. The active dependency range is `pds-core>=0.6.6,<0.7`; the exact
+Core 0.6.6 and 0.6.7 wheels are qualified on Python 3.11–3.14 on Windows
+and Ubuntu. For current setup and qualification, use the
+[current installation and verification guide](development/current-verification.md).
+The [release notes](../RELEASE_NOTES_v0.3.4.md) describe published v0.3.4,
+not later main-branch behavior. The [#153 acceptance ledger](audits/issue153/acceptance_ledger_g1b.md)
+links the final shared teacher-experience acceptance; broader physical and
+semantic qualification remain separate.
+
+### Historical implementation milestones
+
+The following issue-by-issue overview records the evolution of the
+architecture and earlier version-specific qualifications, not the active
+installation requirements.
+
 The architecture and conceptual-contract phase is complete. The skeptical
 foundation review concluded with the verdict `APPROVED WITH NONBLOCKING FOLLOW-UP`.
 The v0.2.0 vertical slice, installed acceptance, release audit, compatibility
@@ -20,8 +38,8 @@ freeze, and milestone closeout remain historically qualified against `pds-core`
 v0.6.0. Phase 1 v0.3.0 work is tracked by umbrella #47. Issue #48 froze the
 reusable-versus-instance boundaries; issue #49 establishes `0.3.0.dev0`,
 the neutral Core `grouping_signal_set_v1` consumer baseline without adding a
-Meridian runtime dependency. Current v0.3 development now targets the latest
-released Core baseline, `pds-core>=0.6.3,<0.7`. Issue #50 now adds the
+Meridian runtime dependency. At that stage the v0.3 development baseline
+was `pds-core>=0.6.3,<0.7`. Issue #50 adds the
 native planning-only GroupPlan/PlannedGroup record, immutable history, and typed
 create/replace/read/preview/approve/cancel lifecycle services. Issue #51 now
 implements manual plan-local authoring, exact roster placement and refresh,
@@ -166,7 +184,7 @@ assembly, Author/Subject, Review/Moderation, Criterion/Scale/Score, and academic
 publication workflows and the issue #32 consumer-neutral readers are complete.
 Concord declares separate routing and publication-producer entry points. The
 issue #33 full installed Activity-to-publication-to-consumer acceptance path and
-issue #34 release closeout are complete. The current v0.3.0 work adds reusable
+issue #34 release closeout are complete. The subsequent v0.3.0 work added reusable
 planning/setup layers without rewriting the accepted v0.2.0 operational history.
 
 ### v0.3.1 routine Artifact Review

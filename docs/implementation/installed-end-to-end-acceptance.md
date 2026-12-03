@@ -1,5 +1,10 @@
 # Installed end-to-end acceptance
 
+**Historical #33 / v0.2.0 qualification record.** The Core 0.6.0 wheel and
+commands below apply to the corresponding historical source, not main's
+current verifier. For active validation see the
+[current verification guide](../development/current-verification.md).
+
 Issue #33 adds the distribution-level acceptance for Concord's v0.2.0
 teacher-local Activity producer lifecycle. The authoritative run starts from a
 newly built, noneditable Concord wheel and the released Core 0.6.0 wheel in a
@@ -160,5 +165,6 @@ dependencies, calculate grades or proficiency, choose a preferred Score,
 convert Group Scores to student Scores, infer authorship or subject identity,
 or implement Meridian/Vitrine policy. Exhaustive malformed-manifest,
 authorization-denial, and filesystem-race cases remain in the source suites.
-Release promotion, tagging, publication, and final release authorization remain
-work for issue #34.
+At the #33 acceptance boundary, release promotion, tagging, publication, and
+final release authorization remained work for issue #34; v0.2.0 was
+subsequently published.

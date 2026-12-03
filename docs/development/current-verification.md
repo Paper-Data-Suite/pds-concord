@@ -88,6 +88,26 @@ For the 0.6.6 baseline, use a separate clean checkout/environment, set
 `core` to the 0.6.6 wheel, and omit the legacy argument from the validator.
 Do not use dirty-source acceptance for release claims.
 
+## Authenticate the published Concord v0.3.4 artifacts
+
+This procedure verifies the immutable published assets, not a new main-branch
+build. Download the wheel, sdist and SHA256SUMS.txt from the
+[official release](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4)
+into a fresh directory. Compare their SHA-256 digests to the recorded release
+asset identities:
+
+| Filename | SHA-256 |
+| --- | --- |
+| pds_concord-0.3.4-py3-none-any.whl | `35fbebf4338420c83047f0cb4a09d06b22bb493abf4d67e6082e59ae4fc35b23` |
+| pds_concord-0.3.4.tar.gz | `337b62e9f284ec1a54ad86116aa654c18591318e55637128297a80135208b95f` |
+| SHA256SUMS.txt | `ee1adc3eb8c282ce04aaf9bcb7f2574420c84d246191713c0dfdcbb6b9392d28` |
+
+Also confirm the two package hashes agree with the downloaded checksum file.
+On Windows, use Get-FileHash -Algorithm SHA256; on Ubuntu, use sha256sum
+and sha256sum -c SHA256SUMS.txt from that directory. A digest mismatch is
+a hard stop. These checks authenticate published bytes, not classroom
+behavior or the current development package.
+
 ## Qualification boundaries
 
 The complete validator runs source, static, documentation, build, package,
