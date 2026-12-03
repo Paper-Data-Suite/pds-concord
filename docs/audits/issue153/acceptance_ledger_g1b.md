@@ -1,5 +1,13 @@
 # #153 G1b — integrated acceptance ledger
 
+**Superseding closeout:** [G1b final evidence](https://github.com/Paper-Data-Suite/pds-concord/pull/177#issuecomment-7329866830),
+[G2 independent PASS](https://github.com/Paper-Data-Suite/pds-concord/pull/177#issuecomment-7330278093),
+and [final issue closure](https://github.com/Paper-Data-Suite/pds-concord/issues/153#issuecomment-7331053190)
+close the pending A1/G1/review statuses below. Merged tree
+`bea6a75e0fbddf898f915264834a58e03b798bba` is identical to the qualified tree;
+[post-merge CI](https://github.com/Paper-Data-Suite/pds-concord/actions/runs/46782499277)
+passed 16/16 jobs. The original ledger is retained as a historical checkpoint.
+
 ## Qualified implementation
 
 Owner-reported local canonical acceptance on Windows at

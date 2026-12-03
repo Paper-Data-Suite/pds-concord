@@ -7,8 +7,10 @@ evidence, including Activities, Sessions, Groups, Group Planning, Roles,
 Responsibilities, reusable Templates and Packets, physical-paper routing,
 Artifact assembly, Review, Moderation, Scoring, and academic-result publication.
 
-The latest published Concord release is `0.2.0`. The current source tree is
-developing `0.3.0` and reports package version `0.3.0.dev0`.
+The latest published Concord release is
+[v0.3.4](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4).
+Current main contains unreleased changes and still reports package version
+0.3.4; that version string alone does not authenticate a published artifact.
 
 Concord is pre-1.0, local-first, teacher-controlled educational software. It is
 not:
@@ -21,8 +23,8 @@ not:
 - a legal-compliance certification; or
 - a substitute for school or district security controls.
 
-`main` and development versions such as `0.3.0.dev0` are development-only and
-are not supported release artifacts.
+Main-branch builds and development versions are not supported release artifacts,
+even when their package version matches the latest published release.
 
 Local-first operation reduces unnecessary remote data handling, but it does not
 remove the need for appropriate:
@@ -42,17 +44,20 @@ remove the need for appropriate:
 
 Concord is pre-1.0 and does not provide a long-term-support commitment.
 
-For the current published release family:
+For the current published release family (continuing the existing latest-release
+policy, not establishing a new maintenance commitment):
 
 | Version | Status |
 | --- | --- |
-| `main` / `0.3.0.dev0` | Development only; not a supported release artifact |
-| latest released `0.2.x` | Supported |
-| older superseded `0.2.x` releases | Upgrade recommended; fixes may require the latest `0.2.x` |
-| `<=0.1.x` | Unsupported unless explicitly documented otherwise |
+| main / unreleased builds | Development only; not supported release artifacts |
+| latest published v0.3.4 | Supported |
+| superseded v0.3.x | Upgrade recommended; fixes may require the latest published release |
+| v0.2.x and earlier | Superseded; no maintenance commitment |
 
-A future published `0.3.x` release supersedes this table when the repository's
-release policy is updated for that line.
+Use authenticated release artifacts and the release-specific dependency
+instructions. The current development dependency range is
+`pds-core>=0.6.6,<0.7`; this does not promise qualification of future Core
+versions or blanket security support for every dependency in that range.
 
 There is no guaranteed vulnerability-response SLA, maintenance window, or
 backport period. Pre-1.0 fixes may require upgrading to the latest supported

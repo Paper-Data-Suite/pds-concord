@@ -78,15 +78,24 @@ def test_new_saved_grouping_modules_required_in_distribution() -> None:
     assert all((ROOT / item).is_file() for item in REQUIRED_GROUPING_MODULES)
 
 
-def test_release_docs_are_prepublication_and_historical_releases_are_retained() -> None:
+def test_release_docs_distinguish_publication_from_historical_evidence() -> None:
     notes = (ROOT / "RELEASE_NOTES_v0.3.4.md").read_text(encoding="utf-8")
     checklist = (ROOT / "docs/v0.3.4-release-checklist.md").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert notes.startswith("# Concord v0.3.4")
     assert "#136" in notes
     assert "Core v0.6.6" in notes
-    assert "PRE-RELEASE" in checklist
-    assert "## 0.3.4 - 2026-10-18 (candidate)" in changelog
+    assert "**Release status: published 2026-10-19 UTC.**" in notes
+    assert "68ddd804d2733fa900ee396ac7a2ba6bd98aa819" in notes
+    assert "not yet published" not in notes
+    assert "historical pre-release checklist" in checklist
+    assert "retained as prepublication evidence" in checklist
+    assert "- [ ] Original live teacher Activity" in checklist
+    assert "- [ ] Real Windows long-path" in checklist
+    assert "## 0.3.4 - 2026-10-19 (UTC publication)" in changelog
+    assert "## 0.3.3 - 2026-10-17 (UTC publication)" in changelog
+    assert "6472215e43a740d195257ecbe6b099b2d0648df5" in changelog
+    assert "## 0.3.4 - 2026-10-18 (candidate)" not in changelog
     assert "## 0.3.2 - 2026-10-10" in changelog
     assert (ROOT / "RELEASE_NOTES_v0.3.2.md").is_file()
     assert (ROOT / "docs/v0.3.2-release-checklist.md").is_file()

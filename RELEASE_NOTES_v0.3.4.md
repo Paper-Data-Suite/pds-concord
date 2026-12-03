@@ -1,11 +1,16 @@
 # Concord v0.3.4 — standards-backed grouping and saved classroom arrangements
 
-**Release status: candidate; not yet published.**
+**Release status: published 2026-10-19 UTC.** The immutable
+[v0.3.4 release](https://github.com/Paper-Data-Suite/pds-concord/releases/tag/v0.3.4)
+was built from `68ddd804d2733fa900ee396ac7a2ba6bd98aa819` (PR #137).
+This main-branch reconciliation does not change the original tag or assets.
 
 ## Fixed — teacher workflows (#136)
 
 - Corrected standards-context propagation through teacher-driven GroupPlan, Group/Membership, Session, Role/Responsibility and related setup workflows. Standards-backed and mixed Activities continue using the canonical Core Standards Library; standards validation is not relaxed.
 - The pre-existing Activity can be resumed after updating Concord; existing GroupPlans and prior recorded evidence are not silently changed or recreated.
+
+- Normalized student-feedback combined-PDF metadata for deterministic output.
 
 ## Added — class-scoped saved groupings (#136)
 
@@ -21,6 +26,13 @@
 - Preserves independent student standard-backed Score targets and Group local-criterion Score targets, with no automatic proficiency fan-out.
 - Preserves `concord_academic_result_manifest_v1`, Core academic-work publication and the neutral manifest-reader boundary.
 
-## Qualification required before release
+## Published qualification and limitations
 
-This candidate must pass final full CI, official Core 0.6.6 installed-wheel acceptance, outstanding Packet/PDS2 and real Windows long-path viewer acceptance, exact-main build, checksum verification and fresh-download installed validation. See `docs/v0.3.4-release-checklist.md`.
+[Exact-main CI](https://github.com/Paper-Data-Suite/pds-concord/actions/runs/39179663288)
+passed. The [#136 closeout](https://github.com/Paper-Data-Suite/pds-concord/issues/136#issuecomment-6257124699)
+records independent verification of the wheel, sdist and checksums.
+Authenticate fresh downloads using the published release's SHA256SUMS.txt.
+The historical [release checklist](docs/v0.3.4-release-checklist.md)
+retains its prepublication evidence and distinguishes unresolved human
+witnesses; publication alone does not prove those witnesses occurred.
+Later development acceptance, including #153, is not part of this release.

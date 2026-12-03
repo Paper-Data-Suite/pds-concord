@@ -30,9 +30,13 @@ factor CI
 remeasure
 ```
 
-## Authoritative complete qualification
+## Historical complete qualification (#93)
 
-The authoritative local complete repository gate remains:
+These commands record the Core 0.6.3 measurement baseline, not current
+executable instructions. Use the [current verification guide](current-verification.md)
+for the active Core 0.6.6/0.6.7 validator.
+
+The historical local complete repository gate was:
 
 ```powershell
 python scripts\validate_repository.py `
