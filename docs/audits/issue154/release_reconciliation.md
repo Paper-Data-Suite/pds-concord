@@ -46,3 +46,18 @@ environments (including published artifact verification, both Core baselines,
 wrapper forwarding and cross-platform instructions), broader active-doc
 inventory and independent review remain pending. No runtime or dependency
 changes, classifier/version bump, release or merge authorization.
+
+## First Windows clean-environment execution
+
+Candidate `990fd85e19d71f9318352d9966b3e5fd1bc9650c`: official Core wheel checks, legacy wheel check,
+fixture verification, pip check, and package build completed. Full pytest:
+4,243 passed, 19 platform skips, one failure in the #136 historical
+release-documentation assertion (791.07 s). The old test required a
+PRE-RELEASE checklist and candidate changelog heading, contrary to the
+published-release reconciliation. Replace those assertions with published
+identity, historical unchecked witness preservation, and retained release
+history assertions; preserve all other #136 tests and runtime gates.
+The wrapper correctly propagated the validator's nonzero exit.
+Subsequent validator phases were not reached. Reuse the disposable
+environment for targeted requalification; complete candidate CI remains
+required.
