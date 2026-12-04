@@ -6,9 +6,11 @@ The existing #140 seeded Activity remains a separate, untouched control.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 
+import pypdfium2 as pdfium
 import pytest
 from issue140_slice2_fixtures import (
     ACTIVITY_ID,
@@ -29,7 +31,9 @@ from issue155_harness import (
 )
 from pds_core.classes import load_class_roster
 from pds_core.rosters import student_sort_name
-from pds_core.routing_models import ModuleWorkRef
+from pds_core.route_registrations import load_route_registration
+from pds_core.routes import safe_module_work_descendant
+from pds_core.routing_models import ModuleWorkRef, RouteLocator
 from pds_core.standards import write_workspace_standards_library
 from pds_core.workspace import get_workspace_config_path
 
@@ -40,6 +44,7 @@ from concord.teacher_attribution import ConcordTeacherAttributionStore
 from concord.workflows import (
     ActivitySummary,
     list_activities,
+    list_packets,
     read_activity_criterion_set_selection,
     show_activity,
 )
@@ -47,6 +52,7 @@ from concord.workflows.context import (
     list_available_classes,
     resolve_read_workspace_root,
 )
+from concord.workflows.template import get_template
 
 ACTOR = "issue155-synthetic-teacher"
 NAME = "Synthetic Qualification Teacher"
@@ -324,6 +330,21 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     source_before_import = snapshot_tree(class_tree / SOURCE_CLASS)
     import_target_assessment(fixture, source, target)
     require_delta(source_before_import, snapshot_tree(class_tree / SOURCE_CLASS), {})
+    assert store.load() == saved
+
+    before_library = snapshot_tree(class_tree)
+    install_packet(fixture, source)
+    require_delta(before_library, snapshot_tree(class_tree), {})
+    target_before_packets = snapshot_tree(class_tree / TARGET_CLASS)
+    source_packets = generate_and_verify_packets(fixture, source)
+    require_delta(
+        target_before_packets, snapshot_tree(class_tree / TARGET_CLASS), {}
+    )
+    source_before_packets = snapshot_tree(class_tree / SOURCE_CLASS)
+    target_packets = generate_and_verify_packets(fixture, target)
+    require_delta(source_before_packets, snapshot_tree(class_tree / SOURCE_CLASS), {})
+    for left, right in zip(source_packets, target_packets, strict=True):
+        assert left.isdisjoint(right)
     assert store.load() == saved
 
 
@@ -772,3 +793,224 @@ def import_target_assessment(
     )
     assert selection.criterion_set_ids == (result.criterion_sets[0].criterion_set_id,)
     assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
+
+
+STARTER_KEY = "structured_academic_controversy"
+STARTER_NAME = "Structured Academic Controversy"
+TEMPLATE_ID = "starter-structured-academic-controversy"
+PACKET_NAME = "Synthetic Two-Page Cluster Packet"
+
+
+def open_activity_steps(
+    root: Path, activity: ActivitySummary
+) -> tuple[PromptStep, ...]:
+    activities = list_activities(workspace_root=root)
+    selected = next(
+        i for i, item in enumerate(activities, 1)
+        if (item.class_id, item.activity_id)
+        == (activity.class_id, activity.activity_id)
+    )
+    return (
+        root_step("root", "2"),
+        step(
+            "open-activity", str(selected),
+            f"{selected}. {activity.title} ({activity.class_id} / "
+            f"{activity.activity_id})",
+        ),
+    )
+
+
+def material_steps(
+    root: Path, activity: ActivitySummary
+) -> tuple[PromptStep, ...]:
+    return (
+        *open_activity_steps(root, activity),
+        step("prepare", "2", "2. Prepare", f"Activity: {activity.title}"),
+        step("materials", "1", "1. Prepare classroom materials"),
+    )
+
+
+def install_packet(fixture: WitnessWorkspace, source: ActivitySummary) -> None:
+    root = fixture.root
+    run_menu(
+        entry,
+        (
+            root_step("templates", "5"),
+            step("starter-library", "9", "9. Browse / install / update starter"),
+            step("install-one", "2", "2. Install / update one starter Template"),
+            step("select-starter", "5", f"5. {STARTER_NAME} ({STARTER_KEY})"),
+            step("install", "INSTALL", f"Starter: {STARTER_KEY}", ACTOR,
+                 prompt=CONFIRM),
+            step("receipt", "", "Starter Installation Result", TEMPLATE_ID,
+                 prompt=PAUSE),
+            step("quit", "q", "2. Install / update one starter Template"),
+        ),
+    )
+    template = get_template(TEMPLATE_ID, workspace_root=root)
+    current = next(
+        item for item in template.versions
+        if item.template_version_id == template.summary.current_template_version_id
+    )
+    choices = [
+        key for key in ("activity", "group", "participant", "teacher")
+        if key in current.compatibility.audience_kinds
+    ]
+    group_choice = str(choices.index("group") + 1)
+    run_menu(
+        entry,
+        (
+            *material_steps(root, source),
+            step("from-template", "2", "2. Start with a saved Template"),
+            step("choose-template", "1", f"1. {STARTER_NAME}"),
+            step("audience", group_choice, f"{group_choice}. One set for each group"),
+            step("packet-name", PACKET_NAME, "Save Classroom Packet",
+                 prompt="Packet name: "),
+            step("save", "SAVE", f"Saved Packet: {PACKET_NAME}",
+                 "Copies for: each group", ACTOR, prompt=CONFIRM),
+            step("saved", "2", f"Packet: {PACKET_NAME}",
+                 "Return to classroom materials"),
+            step("quit", "q", "1. Use a saved Packet"),
+        ),
+    )
+    packets = list_packets(workspace_root=root)
+    assert len(packets) == 1
+    assert packets[0].name == PACKET_NAME
+    assert packets[0].component_count == 1
+
+
+def generate_and_verify_packets(
+    fixture: WitnessWorkspace, activity: ActivitySummary
+) -> tuple[set[str], set[str], set[str], set[str]]:
+    root = fixture.root
+    before = assessment_graph(fixture, activity)
+    assert not before.packet_instances and not before.artifact_instances
+    work = ModuleWorkRef("concord", activity.class_id, activity.activity_id)
+    prefix = (
+        *material_steps(root, activity),
+        step("use-packet", "1", "1. Use a saved Packet"),
+        step("choose-packet", "1", f"1. {PACKET_NAME}"),
+        step("session", "1", "Day 1"),
+    )
+    anchors = (
+        f"Packet: {PACKET_NAME}", "Packet Instances: 6", "Artifacts: 6",
+        "Pages: 12", "Routes: 12", ACTOR,
+    )
+    workspace_before = snapshot_tree(root)
+    run_menu(
+        entry,
+        (
+            *prefix,
+            step("cancel", "", *anchors, prompt=CONFIRM),
+            step("quit", "q", "1. Use a saved Packet"),
+        ),
+    )
+    require_delta(workspace_before, snapshot_tree(root), {})
+    run_menu(
+        entry,
+        (
+            *prefix,
+            step("generate", "GENERATE", *anchors, prompt=CONFIRM),
+            step("generated", "3", "Packet generation completed.",
+                 "Ready PDFs: 6", "Pages: 12", "Routes: 12"),
+            step("quit", "q", "1. Use a saved Packet"),
+        ),
+    )
+    after = assessment_graph(fixture, activity)
+    assert len(after.packet_instances) == len(after.artifact_instances) == 6
+    assert len(after.artifact_pages) == 12
+    assert len({packet.generation_id for packet in after.packet_instances}) == 1
+    saved_packet = list_packets(workspace_root=root)[0]
+    assert {packet.packet_version_id for packet in after.packet_instances} == {
+        saved_packet.current_packet_version_id
+    }
+    groups = {group.group_id for group in before.groups}
+    assert {packet.target_context.group_id for packet in after.packet_instances} == (
+        groups
+    )
+    assert {artifact.group_id for artifact in after.artifact_instances} == groups
+    artifacts = {
+        artifact.artifact_instance_id: artifact for artifact in after.artifact_instances
+    }
+    pages = {page.artifact_page_id: page for page in after.artifact_pages}
+    route_ids: set[str] = set()
+    paths: set[str] = set()
+    assert len(before.sessions) == 1
+    session_id = before.sessions[0].session_id
+    for packet in after.packet_instances:
+        assert packet.generation_status == "generated"
+        assert packet.session_id == session_id
+        assert packet.activity_id == activity.activity_id
+        assert packet.target_context.audience_kind == "group"
+        assert packet.output_relative_path is not None
+        output = safe_module_work_descendant(root, work, packet.output_relative_path)
+        content = output.read_bytes()
+        assert content.startswith(b"%PDF")
+        assert hashlib.sha256(content).hexdigest() == packet.output_sha256
+        paths.add(packet.output_relative_path)
+        pdf = pdfium.PdfDocument(content)
+        try:
+            assert len(pdf) == 2
+        finally:
+            pdf.close()
+        assert len(packet.artifact_bindings) == 1
+        artifact = artifacts[packet.artifact_bindings[0].artifact_instance_id]
+        assert artifact.packet_instance_id == packet.packet_instance_id
+        assert artifact.group_id == packet.target_context.group_id
+        assert artifact.session_id == session_id
+        assert artifact.activity_id == activity.activity_id
+        assert artifact.artifact_status == "generated"
+        assert artifact.generation_status == "completed"
+        assert artifact.expected_return_status == "returned_expected"
+        assert len(artifact.page_ids) == 2
+        ordered = [pages[page_id] for page_id in artifact.page_ids]
+        assert [page.page_number for page in ordered] == [1, 2]
+        for page in ordered:
+            assert page.artifact_instance_id == artifact.artifact_instance_id
+            assert page.page_status == "generated"
+            assert page.return_expected and page.route_required
+            assert page.route_id is not None
+            registration = load_route_registration(
+                root, RouteLocator(schema="PDS2", work=work, route_id=page.route_id)
+            )
+            assert registration.locator.work == work
+            assert registration.target.record_kind == "artifact_page"
+            assert registration.target.record_id == page.artifact_page_id
+            assert str(registration.module_details["page_number"]) == str(
+                page.page_number
+            )
+            route_ids.add(page.route_id)
+    assert len(paths) == 6
+    assert len(route_ids) == 12
+    assert all(item.attribution_status == "proposed" for item in after.artifact_authors)
+    assert all(
+        item.confirmation_status == "proposed" for item in after.artifact_subjects
+    )
+    assert after == replace(
+        before, packet_instances=after.packet_instances,
+        artifact_instances=after.artifact_instances,
+        artifact_pages=after.artifact_pages,
+        artifact_authors=after.artifact_authors,
+        artifact_subjects=after.artifact_subjects,
+    )
+    before_readiness = snapshot_tree(root)
+    run_menu(
+        entry,
+        (
+            *open_activity_steps(root, activity),
+            step("readiness", "r", "Before class - lesson readiness (read-only)"),
+            step(
+                "read-only", "b", "Packets generated: 6; still preparing: 0;",
+                "Printing/distribution: not verified",
+                "Return records: 0 Artifact(s) have routed page references;",
+                "6 expected-return Artifact(s) have none.",
+                "Review, Score, Share and teacher decisions are not inferred here.",
+                prompt="Select B to return: ",
+            ),
+            step("quit", "q", "Activity Tasks"),
+        ),
+    )
+    require_delta(before_readiness, snapshot_tree(root), {})
+    return (
+        {packet.packet_instance_id for packet in after.packet_instances},
+        set(artifacts), set(pages), route_ids,
+    )
