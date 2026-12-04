@@ -6,6 +6,7 @@ The existing #140 seeded Activity remains a separate, untouched control.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -36,7 +37,12 @@ from concord.cli import main
 from concord.model_validation import ConcordRecordGraph
 from concord.storage import list_work_snapshots, load_current_record_graph
 from concord.teacher_attribution import ConcordTeacherAttributionStore
-from concord.workflows import ActivitySummary, list_activities, show_activity
+from concord.workflows import (
+    ActivitySummary,
+    list_activities,
+    read_activity_criterion_set_selection,
+    show_activity,
+)
 from concord.workflows.context import (
     list_available_classes,
     resolve_read_workspace_root,
@@ -309,6 +315,17 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     )
     assert store.load() == saved
 
+    # Extend the same prepared classes through real assessment creation/reuse.
+    target_before_assessment = snapshot_tree(class_tree / TARGET_CLASS)
+    create_source_assessment(fixture, source)
+    require_delta(
+        target_before_assessment, snapshot_tree(class_tree / TARGET_CLASS), {}
+    )
+    source_before_import = snapshot_tree(class_tree / SOURCE_CLASS)
+    import_target_assessment(fixture, source, target)
+    require_delta(source_before_import, snapshot_tree(class_tree / SOURCE_CLASS), {})
+    assert store.load() == saved
+
 
 def continue_steps(root: Path, activity: ActivitySummary) -> tuple[PromptStep, ...]:
     activities = list_activities(workspace_root=root)
@@ -520,3 +537,238 @@ def place_and_apply(
     )
     assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
     return final
+
+
+SCALE_NAME = "Synthetic Four Levels"
+RUBRIC_NAME = "Synthetic Discussion Rubric"
+INDIVIDUAL = "Individual discussion evidence"
+CLUSTER = "Cluster analysis"
+INDIVIDUAL_DEFINITION = "Evaluate each learner's evidence-based discussion."
+CLUSTER_DEFINITION = "Evaluate the Cluster's shared analysis independently."
+
+
+def assessment_steps(
+    root: Path, activity: ActivitySummary
+) -> tuple[PromptStep, ...]:
+    # The same ordinary Continue setup route supports source and target.
+    prefix = continue_steps(root, activity)
+    return (
+        *prefix[:-1],
+        step("setup", "r", "Use saved rubric / target assessment setup"),
+        step("assessment", "1", f"Target class: {activity.class_id}",
+             "Open saved rubric, Scale or Criteria setup"),
+    )
+
+
+def assessment_graph(
+    fixture: WitnessWorkspace, activity: ActivitySummary
+) -> ConcordRecordGraph:
+    work = ModuleWorkRef("concord", activity.class_id, activity.activity_id)
+    return load_current_record_graph(
+        fixture.root, work, standards_library=fixture.standards
+    ).graph
+
+
+def create_source_assessment(
+    fixture: WitnessWorkspace, activity: ActivitySummary
+) -> None:
+    root = fixture.root
+    initial = assessment_graph(fixture, activity)
+    work = ModuleWorkRef("concord", activity.class_id, activity.activity_id)
+    revisions = list_work_snapshots(root, work)
+    assert not initial.scoring_scales and not initial.criterion_sets
+    run_menu(
+        entry,
+        (
+            *assessment_steps(root, activity),
+            step("scales", "3", "3. Scoring scales"),
+            step("create-scale", "1", "1. Create Scoring Scale"),
+            step("scale-name", SCALE_NAME, "Create Scoring Scale",
+                 prompt="Scale name: "),
+            step("starter", "1", "Four-level proficiency"),
+            step("review-levels", "", "Review Exact Scale Draft", "Exceeding",
+                 prompt=PAUSE),
+            step("use-draft", "1", "1. Use this draft"),
+            step("intended-use", "", "Create Scoring Scale", prompt="Intended use: "),
+            step("notes", "", "Optional notes on combining assessment results",
+                 prompt="Notes: "),
+            step("create-confirm", "CREATE", f"Scale: {SCALE_NAME}", ACTOR,
+                 prompt=CONFIRM),
+            step("created", "", "Scale created; not yet linked", prompt=PAUSE),
+            step("next", "3", "Save this Scale for another class"),
+            step("save-scale", "SAVE", "Source native Scale ID:", ACTOR,
+                 prompt=CONFIRM),
+            step("preset-saved", "", "Both writes succeeded independently.",
+                 prompt=PAUSE),
+            step("quit", "q", "1. Create Scoring Scale"),
+        ),
+    )
+    scaled = assessment_graph(fixture, activity)
+    assert len(scaled.scoring_scales) == 1
+    native_scale = scaled.scoring_scales[0]
+    assert [type(level.value) for level in native_scale.levels] == [int] * 4
+    assert [level.value for level in native_scale.levels] == [1, 2, 3, 4]
+    assert [level.label for level in native_scale.levels] == [
+        "Developing", "Approaching", "Meeting", "Exceeding",
+    ]
+    assert scaled == replace(initial, scoring_scales=scaled.scoring_scales)
+    assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
+
+    revisions = list_work_snapshots(root, work)
+    run_menu(
+        entry,
+        (
+            *assessment_steps(root, activity),
+            step("criteria", "2", "2. Criteria"),
+            step("create-rubric", "1", "1. Create and use a rubric (guided)"),
+            step("rubric-name", RUBRIC_NAME, "Create a rubric",
+                 prompt="Assessment/rubric name: "),
+            step("purpose", "Separate individual and Cluster judgments.",
+                 "Create a rubric", prompt="Purpose: "),
+            step("scope", "2", "Reusable intent (still Activity-owned)"),
+            step("add-individual", "1", "1. Add a Criterion"),
+            step("individual-name", INDIVIDUAL, "Rubric Criterion",
+                 prompt="What are you assessing? (Criterion name): "),
+            step("individual-definition", INDIVIDUAL_DEFINITION, "Rubric Criterion",
+                 prompt="Describe the evidence or judgment: "),
+            step("individual-kind", "1", "Linked to a Focus Standard"),
+            step("focus", "1", STANDARD_ID),
+            step("individual-target", "1", "Individual student"),
+            step("individual-target-done", "d", "Selected: 1"),
+            step("individual-alignment", "1", "Keep current alignments (or none)"),
+            step("individual-scale", "2", f"2. {SCALE_NAME}"),
+            step("add-cluster", "1", "1. Add a Criterion"),
+            step("cluster-name", CLUSTER, "Rubric Criterion",
+                 prompt="What are you assessing? (Criterion name): "),
+            step("cluster-definition", CLUSTER_DEFINITION, "Rubric Criterion",
+                 prompt="Describe the evidence or judgment: "),
+            step("cluster-kind", "2", "Local classroom judgment"),
+            step("cluster-target", "2", "Cluster Group"),
+            step("cluster-target-done", "d", "Selected: 1"),
+            step("cluster-alignment", "1", "Keep current alignments (or none)"),
+            step("cluster-scale", "2", f"2. {SCALE_NAME}"),
+            step("review", "5", "Finish and review (no write yet)"),
+            step("create-use", "CREATE & USE", INDIVIDUAL, CLUSTER, ACTOR,
+                 prompt=CONFIRM),
+            step("created-selected", "", "Rubric Created and Selected",
+                 prompt=PAUSE),
+            step("save-rubric", "5", "5. Save this assessment for another class"),
+            step("select-rubric", "1", f"1. {RUBRIC_NAME}"),
+            step("exact-scale", "2", f"2. {SCALE_NAME}"),
+            step("save-preset", "SAVE", "SAVE is one separate reusable-preset write",
+                 ACTOR, prompt=CONFIRM),
+            step("saved", "", "Assessment Saved for Another Class", prompt=PAUSE),
+            step("quit", "q", "1. Create and use a rubric (guided)"),
+        ),
+    )
+    result = assessment_graph(fixture, activity)
+    assert len(result.criterion_sets) == 1
+    assert len(result.criteria) == 2
+    assert result.criterion_sets[0].criterion_set_kind == "mixed"
+    assert result.criterion_sets[0].standards_profile_id == PROFILE_ID
+    criteria = {criterion.label: criterion for criterion in result.criteria}
+    assert set(criteria) == {INDIVIDUAL, CLUSTER}
+    assert criteria[INDIVIDUAL].criterion_kind == "standard_backed"
+    assert criteria[INDIVIDUAL].standard_id == STANDARD_ID
+    assert criteria[INDIVIDUAL].supported_target_kinds == ("core_student",)
+    assert criteria[CLUSTER].criterion_kind == "local"
+    assert criteria[CLUSTER].standard_id is None
+    assert criteria[CLUSTER].supported_target_kinds == ("concord_group",)
+    assert all(
+        item.default_scoring_scale_id == native_scale.scoring_scale_id
+        for item in result.criteria
+    )
+    assert result == replace(
+        scaled, activities=result.activities, criterion_sets=result.criterion_sets,
+        criteria=result.criteria,
+    )
+    selection = read_activity_criterion_set_selection(
+        activity.class_id, activity.activity_id,
+        workspace_root=root, standards_library=fixture.standards,
+    )
+    assert selection.criterion_set_ids == (result.criterion_sets[0].criterion_set_id,)
+    assert list_work_snapshots(root, work) == (
+        *revisions, revisions[-1] + 1, revisions[-1] + 2,
+    )
+
+
+def import_target_assessment(
+    fixture: WitnessWorkspace, source: ActivitySummary, target: ActivitySummary
+) -> None:
+    root = fixture.root
+    before = assessment_graph(fixture, target)
+    source_graph = assessment_graph(fixture, source)
+    work = ModuleWorkRef("concord", target.class_id, target.activity_id)
+    revisions = list_work_snapshots(root, work)
+    assert not before.criterion_sets and not before.scoring_scales
+    prefix = (
+        *assessment_steps(root, target),
+        step("saved-assessment", "1", "1. Use saved assessment setup"),
+        step("select-saved", "1", f"1. {RUBRIC_NAME}"),
+        step("read-only-preview", "", "Saved Assessment — Read-only Preview",
+             prompt=PAUSE),
+        step("recommended-scale", "1", f"Recommended: {SCALE_NAME}"),
+    )
+    tree = root / "classes" / target.class_id
+    snapshot = snapshot_tree(tree)
+    run_menu(
+        entry,
+        (
+            *prefix,
+            step("cancel", "", "This creates fresh Activity configuration only.",
+                 ACTOR, prompt=CONFIRM),
+            step("quit", "q", "1. Use saved assessment setup"),
+        ),
+    )
+    require_delta(snapshot, snapshot_tree(tree), {})
+    run_menu(
+        entry,
+        (
+            *prefix,
+            step("use", "USE", "This creates fresh Activity configuration only.",
+                 ACTOR, prompt=CONFIRM),
+            step("added", "", "Criteria: 2", "Scores created: 0", prompt=PAUSE),
+            step("return", "b", "1. Use saved assessment setup"),
+            step("verified", "", "Target Assessment Verification",
+                 "No Score records changed during this setup.", prompt=PAUSE),
+            step("quit", "q", "Continue Classroom Setup"),
+        ),
+    )
+    result = assessment_graph(fixture, target)
+    assert len(result.scoring_scales) == len(result.criterion_sets) == 1
+    assert len(result.criteria) == 2
+    scale = result.scoring_scales[0]
+    original_scale = source_graph.scoring_scales[0]
+    assert scale.scoring_scale_id != original_scale.scoring_scale_id
+    assert scale.lineage_id != original_scale.lineage_id
+    assert scale.levels == original_scale.levels
+    assert [type(level.value) for level in scale.levels] == [int] * 4
+    assert scale.scale_type == original_scale.scale_type
+    assert result.criterion_sets[0].criterion_set_id != (
+        source_graph.criterion_sets[0].criterion_set_id
+    )
+    assert result.criterion_sets[0].lineage_id != (
+        source_graph.criterion_sets[0].lineage_id
+    )
+    assert result.criterion_sets[0].standards_profile_id == PROFILE_ID
+    assert {item.criterion_id for item in result.criteria}.isdisjoint(
+        {item.criterion_id for item in source_graph.criteria}
+    )
+    originals = {item.label: item for item in source_graph.criteria}
+    for item in result.criteria:
+        original = originals[item.label]
+        assert item.definition == original.definition
+        assert item.criterion_kind == original.criterion_kind
+        assert item.standard_id == original.standard_id
+        assert item.supported_target_kinds == original.supported_target_kinds
+        assert item.default_scoring_scale_id == scale.scoring_scale_id
+    assert result == replace(
+        before, activities=result.activities, criterion_sets=result.criterion_sets,
+        criteria=result.criteria, scoring_scales=result.scoring_scales,
+    )
+    selection = read_activity_criterion_set_selection(
+        target.class_id, target.activity_id,
+        workspace_root=root, standards_library=fixture.standards,
+    )
+    assert selection.criterion_set_ids == (result.criterion_sets[0].criterion_set_id,)
+    assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
