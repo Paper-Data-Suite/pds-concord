@@ -15,6 +15,8 @@ from issue140_slice2_fixtures import (
     SOURCE_CLASS,
     STANDARD_ID,
     TARGET_CLASS,
+    SyntheticClass,
+    WitnessWorkspace,
     build_workspace,
 )
 from issue155_harness import (
@@ -24,6 +26,8 @@ from issue155_harness import (
     run_menu,
     snapshot_tree,
 )
+from pds_core.classes import load_class_roster
+from pds_core.rosters import student_sort_name
 from pds_core.routing_models import ModuleWorkRef
 from pds_core.standards import write_workspace_standards_library
 from pds_core.workspace import get_workspace_config_path
@@ -32,7 +36,7 @@ from concord.cli import main
 from concord.model_validation import ConcordRecordGraph
 from concord.storage import list_work_snapshots, load_current_record_graph
 from concord.teacher_attribution import ConcordTeacherAttributionStore
-from concord.workflows import list_activities, show_activity
+from concord.workflows import ActivitySummary, list_activities, show_activity
 from concord.workflows.context import (
     list_available_classes,
     resolve_read_workspace_root,
@@ -275,3 +279,244 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     ).summary.group_count == 0
     require_delta(source_before_copy, snapshot_tree(class_tree / SOURCE_CLASS), {})
     assert store.load() == saved
+
+
+    # Both plans must be populated and separately applied by real menu actions.
+    # Source creation occurs after proving the blank-copy boundary above.
+    run_menu(
+        entry,
+        (
+            *continue_steps(root, source),
+            step("cluster", "1", "Verified Core roster: 29 students"),
+            step(
+                "create-draft", "CREATE", f"Target class: {SOURCE_CLASS}",
+                "Create six EMPTY planned Clusters", ACTOR, prompt=CONFIRM,
+            ),
+            step(
+                "draft-saved", "", "Unresolved target students: 29", prompt=PAUSE,
+            ),
+            step("quit", "q", "Existing GroupPlans: 1"),
+        ),
+    )
+    target_before_source = snapshot_tree(class_tree / TARGET_CLASS)
+    applied_source = place_and_apply(fixture, source, fixture.source)
+    require_delta(target_before_source, snapshot_tree(class_tree / TARGET_CLASS), {})
+    source_before_target = snapshot_tree(class_tree / SOURCE_CLASS)
+    applied_target = place_and_apply(fixture, target, fixture.target)
+    require_delta(source_before_target, snapshot_tree(class_tree / SOURCE_CLASS), {})
+    assert {g.group_id for g in applied_source.groups}.isdisjoint(
+        {g.group_id for g in applied_target.groups}
+    )
+    assert store.load() == saved
+
+
+def continue_steps(root: Path, activity: ActivitySummary) -> tuple[PromptStep, ...]:
+    activities = list_activities(workspace_root=root)
+    selected = next(
+        i for i, item in enumerate(activities, 1)
+        if (item.class_id, item.activity_id)
+        == (activity.class_id, activity.activity_id)
+    )
+    return (
+        root_step("root", "1"),
+        step("continue", "2", "2. Continue setup for an Activity"),
+        step(
+            "select-activity", str(selected),
+            f"{selected}. {activity.title} — {activity.class_id}",
+        ),
+        step("setup", "c", "Continue Classroom Setup", f"Class: {activity.class_id}"),
+    )
+
+
+def plan_steps(
+    root: Path, activity: ActivitySummary, plan_id: str
+) -> tuple[PromptStep, ...]:
+    return (
+        *continue_steps(root, activity),
+        step("cluster-tools", "1", "Review existing target grouping"),
+        step("open-plan", "6", "6. Open a GroupPlan"),
+        step("select-plan", "1", f"1. {plan_id}"),
+    )
+
+
+def place_and_apply(
+    fixture: WitnessWorkspace, activity: ActivitySummary, section: SyntheticClass
+) -> ConcordRecordGraph:
+    root = fixture.root
+    work = ModuleWorkRef("concord", section.class_id, activity.activity_id)
+
+    def reload() -> ConcordRecordGraph:
+        return load_current_record_graph(
+            root, work, standards_library=fixture.standards
+        ).graph
+
+    initial = reload()
+    assert len(initial.group_plans) == 1
+    plan_id = initial.group_plans[0].group_plan_id
+    roster = load_class_roster(root, section.class_id)
+    ordered = sorted(
+        roster.students, key=lambda item: (student_sort_name(item), item.student_id)
+    )
+    ids = [item.student_id for item in ordered]
+    assert set(ids) == set(section.students)
+    assert len(ids) == len(section.students)
+    assigned = 0
+    for index, expected in enumerate(section.cluster_members, 1):
+        before = reload()
+        revisions = list_work_snapshots(root, work)
+        plan = before.group_plans[0]
+        choice = next(
+            i for i, group in enumerate(plan.proposed_groups, 1)
+            if group.label == f"Cluster {index}"
+        )
+        steps = [
+            *plan_steps(root, activity, plan_id),
+            step("edit", "2", "2. Edit planned groups"),
+            step("bulk", "4", "4. Manage students in this planned Cluster"),
+            step("select-cluster", str(choice), f"{choice}. Cluster {index} ("),
+            step("place", "1", "Add or move roster students INTO"),
+        ]
+        page = 0
+        prompt = "Choose an item or action: "
+        for student in sorted(expected, key=ids.index):
+            offset = ids.index(student)
+            desired_page = offset // 10
+            while page < desired_page:
+                steps.append(
+                    step(
+                        f"page-{page}", "n", f"Page {page + 1} of 3",
+                        "N. Next page", prompt=prompt,
+                    )
+                )
+                page += 1
+            steps.append(
+                step(
+                    f"student-{offset}", str(offset % 10 + 1),
+                    f"{offset % 10 + 1}. [ ]", f"({student})",
+                    prompt=prompt,
+                )
+            )
+        steps.extend(
+            (
+                step(
+                    "review", "d", f"Selected: {len(expected)} of",
+                    prompt=prompt,
+                ),
+                step(
+                    "save-batch", "SAVE BATCH", f"Target: Cluster {index} (",
+                    f"Selected: {len(expected)}; added: {len(expected)}; moved: 0",
+                    ACTOR, prompt="Choose SAVE BATCH or navigation: ",
+                ),
+                step("saved", "", "Batch saved.", prompt=PAUSE),
+                step("quit", "q", "4. Manage students in this planned Cluster"),
+            )
+        )
+        run_menu(entry, steps)
+        current = reload()
+        assigned += len(expected)
+        assert len(current.group_plans) == 1
+        actual_plan = current.group_plans[0]
+        assert actual_plan.status == "draft"
+        for number, students in enumerate(section.cluster_members, 1):
+            group = next(
+                g for g in actual_plan.proposed_groups
+                if g.label == f"Cluster {number}"
+            )
+            assert set(group.student_ids) == (
+                set(students) if number <= index else set()
+            )
+        assert len(actual_plan.unresolved_student_ids) == len(ids) - assigned
+        assert current == ConcordRecordGraph(
+            activities=initial.activities, sessions=initial.sessions,
+            group_plans=current.group_plans,
+        )
+        assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
+
+    # Preview and approval are independent canonical plan-only revisions.
+    for action, token, status in (
+        ("7", "PREVIEW", "previewed"),
+        ("8", "APPROVE", "approved"),
+    ):
+        revisions = list_work_snapshots(root, work)
+        run_menu(
+            entry,
+            (
+                *plan_steps(root, activity, plan_id),
+                step("action", action, f"{action}. {token.title()}"),
+                step("confirm", token, "Canonical Groups", ACTOR, prompt=CONFIRM)
+                if token == "APPROVE" else
+                step("confirm", token, "Unresolved students: 0", ACTOR,
+                     prompt=CONFIRM),
+                step("receipt", "", f"Status: {status}", prompt=PAUSE),
+                step("quit", "q", f"Status: {status}"),
+            ),
+        )
+        verified = reload()
+        assert verified.group_plans[0].status == status
+        assert verified == ConcordRecordGraph(
+            activities=initial.activities, sessions=initial.sessions,
+            group_plans=verified.group_plans,
+        )
+        assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
+
+    approved = reload()
+    revisions = list_work_snapshots(root, work)
+    apply_steps = (
+        *plan_steps(root, activity, plan_id),
+        step("apply", "10", "10. Apply approved plan"),
+        step("context", "1", "1. One Session"),
+        step("session", "1", "Session 1 - Day 1"),
+        step(
+            "preview", "", "Canonical Groups to create: 6",
+            f"Canonical Memberships to create: {len(ids)}",
+            "Students left without Membership: 0",
+            "No changes have been written.", prompt=PAUSE,
+        ),
+    )
+    before_cancel = snapshot_tree(root / "classes" / section.class_id)
+    run_menu(
+        entry,
+        (
+            *apply_steps,
+            step("cancel", "", "Canonical Groups: 6", ACTOR, prompt=CONFIRM),
+            step("quit", "q", "Status: approved"),
+        ),
+    )
+    require_delta(
+        before_cancel, snapshot_tree(root / "classes" / section.class_id), {}
+    )
+    run_menu(
+        entry,
+        (
+            *apply_steps,
+            step("confirm", "APPLY", "Canonical Groups: 6", ACTOR, prompt=CONFIRM),
+            step(
+                "receipt", "", "Groups created: 6",
+                f"Memberships created: {len(ids)}", prompt=PAUSE,
+            ),
+            step("quit", "q", "Status: applied"),
+        ),
+    )
+    final = reload()
+    assert final.group_plans[0].status == "applied"
+    assert len(final.groups) == 6
+    assert len(final.memberships) == len(ids)
+    for index, expected in enumerate(section.cluster_members, 1):
+        group = next(g for g in final.groups if g.label == f"Cluster {index}")
+        members = [m for m in final.memberships if m.group_id == group.group_id]
+        assert len(members) == len(expected)
+        assert {m.participant_reference.participant_id for m in members} == set(
+            expected
+        )
+        assert all(m.participant_reference.owning_system == "core" for m in members)
+        assert all(
+            m.participant_reference.participant_kind == "core_student"
+            for m in members
+        )
+    assert final == ConcordRecordGraph(
+        activities=approved.activities, sessions=approved.sessions,
+        group_plans=final.group_plans, groups=final.groups,
+        memberships=final.memberships,
+    )
+    assert list_work_snapshots(root, work) == (*revisions, revisions[-1] + 1)
+    return final
