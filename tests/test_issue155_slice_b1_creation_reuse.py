@@ -34,11 +34,14 @@ from pds_core.rosters import student_sort_name
 from pds_core.route_registrations import load_route_registration
 from pds_core.routes import safe_module_work_descendant
 from pds_core.routing_models import ModuleWorkRef, RouteLocator
+from pds_core.scan_failure_metadata import load_routing_failure_metadata
 from pds_core.standards import write_workspace_standards_library
 from pds_core.workspace import get_workspace_config_path
+from PIL import Image, ImageDraw
 
 from concord.cli import main
 from concord.model_validation import ConcordRecordGraph
+from concord.routing.review import list_routing_failures
 from concord.storage import list_work_snapshots, load_current_record_graph
 from concord.teacher_attribution import ConcordTeacherAttributionStore
 from concord.workflows import (
@@ -345,6 +348,10 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     require_delta(source_before_packets, snapshot_tree(class_tree / SOURCE_CLASS), {})
     for left, right in zip(source_packets, target_packets, strict=True):
         assert left.isdisjoint(right)
+    assert store.load() == saved
+
+    # Actual marked page images, never reconstructed QR payloads or fake scans.
+    qualify_return_intake(fixture, source, target, tmp_path / "digital-returns")
     assert store.load() == saved
 
 
@@ -1014,3 +1021,217 @@ def generate_and_verify_packets(
         {packet.packet_instance_id for packet in after.packet_instances},
         set(artifacts), set(pages), route_ids,
     )
+
+
+def write_digital_returns(
+    fixture: WitnessWorkspace,
+    activity: ActivitySummary,
+    folder: Path,
+    prefix: str,
+) -> tuple[Path, Path, tuple[str, str]]:
+    """Derive test input pixels from one actual rendered two-page group PDF."""
+    graph = assessment_graph(fixture, activity)
+    group = next(item for item in graph.groups if item.label == "Cluster 1")
+    packet = next(
+        item for item in graph.packet_instances
+        if item.target_context.group_id == group.group_id
+    )
+    artifact = next(
+        item for item in graph.artifact_instances
+        if item.packet_instance_id == packet.packet_instance_id
+    )
+    assert packet.output_relative_path is not None
+    work = ModuleWorkRef("concord", activity.class_id, activity.activity_id)
+    output = safe_module_work_descendant(
+        fixture.root, work, packet.output_relative_path
+    )
+    original = output.read_bytes()
+    document = pdfium.PdfDocument(original)
+    paths = []
+    try:
+        assert len(document) == 2
+        for index in range(2):
+            page = document[index]
+            try:
+                bitmap = page.render(scale=3)
+                try:
+                    image = bitmap.to_pil().convert("RGB")
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+            try:
+                # A distinct small synthetic mark, far from the header QR.
+                draw = ImageDraw.Draw(image)
+                draw.text(
+                    (40, image.height - 70),
+                    f"SYNTHETIC {prefix} LOGICAL PAGE {index + 1}",
+                    fill=(30, 30, 160),
+                )
+                destination = folder / f"{prefix}-page-{index + 1}.png"
+                image.save(destination)
+                paths.append(destination)
+            finally:
+                image.close()
+    finally:
+        document.close()
+    assert output.read_bytes() == original
+    return paths[0], paths[1], (artifact.page_ids[0], artifact.page_ids[1])
+
+
+def route_steps(
+    root: Path, opened: ActivitySummary, sources: tuple[Path, ...]
+) -> tuple[PromptStep, ...]:
+    return (
+        *open_activity_steps(root, opened),
+        step("collect", "3", "3. Collect"),
+        step("route-handoff", "r", "R. Route or review scans"),
+        step("route-scans", "1", "1. Route scans"),
+        step(
+            "custom", "c", "C. Choose custom file/folder path",
+            prompt="Select scan: ",
+        ),
+        step(
+            "paths", ";".join(str(path) for path in sources),
+            "Route Scans — Custom Path",
+            prompt="Source file/folder paths (semicolon separated): ",
+        ),
+    )
+
+
+def check_return_delta(
+    fixture: WitnessWorkspace,
+    activity: ActivitySummary,
+    before: ConcordRecordGraph,
+    expected: dict[str, Path],
+) -> ConcordRecordGraph:
+    """Check the entire academic graph delta plus exact retained source bytes."""
+    result = assessment_graph(fixture, activity)
+    old_ids = {item.scan_reference_id for item in before.scan_references}
+    added = [
+        item for item in result.scan_references
+        if item.scan_reference_id not in old_ids
+    ]
+    assert len(added) == len(expected)
+    assert {item.artifact_page_id for item in added} == set(expected)
+    assert {
+        item.scan_reference_id: item for item in result.scan_references
+        if item.scan_reference_id in old_ids
+    } == {item.scan_reference_id: item for item in before.scan_references}
+    pages = {item.artifact_page_id: item for item in before.artifact_pages}
+    for scan in added:
+        original = expected[scan.artifact_page_id].read_bytes()
+        retained = fixture.root / scan.retained_source_relative_path
+        assert retained.resolve().is_relative_to(fixture.root.resolve())
+        assert retained.read_bytes() == original
+        assert scan.retained_source_sha256 == hashlib.sha256(original).hexdigest()
+        assert scan.source_page_number == 1  # each input is one physical image
+        assert scan.activity_id == activity.activity_id
+        assert scan.route_id == pages[scan.artifact_page_id].route_id
+        assert scan.created_provenance.source_kind == "routed"
+        assert scan.created_provenance.actor.actor_id == "pds_core_dispatch"
+    expected_pages = {
+        key: replace(page, page_status="returned") if key in expected else page
+        for key, page in pages.items()
+    }
+    assert {
+        item.artifact_page_id: item for item in result.artifact_pages
+    } == expected_pages
+    expected_artifacts = {}
+    for artifact in before.artifact_instances:
+        changed = any(key in expected for key in artifact.page_ids)
+        if changed:
+            complete = all(
+                expected_pages[key].page_status == "returned"
+                for key in artifact.page_ids
+                if expected_pages[key].return_expected
+            )
+            artifact = replace(
+                artifact, artifact_status="returned" if complete
+                else "partially_returned",
+            )
+        expected_artifacts[artifact.artifact_instance_id] = artifact
+    assert {
+        item.artifact_instance_id: item for item in result.artifact_instances
+    } == expected_artifacts
+    assert result == replace(
+        before, artifact_instances=result.artifact_instances,
+        artifact_pages=result.artifact_pages, scan_references=result.scan_references,
+    )
+    return result
+
+
+def qualify_return_intake(
+    fixture: WitnessWorkspace,
+    source: ActivitySummary,
+    target: ActivitySummary,
+    folder: Path,
+) -> None:
+    root = fixture.root
+    folder.mkdir()
+    a1, a2, a_ids = write_digital_returns(fixture, source, folder, "source")
+    b1, b2, b_ids = write_digital_returns(fixture, target, folder, "target")
+    missing = folder / "missing-qr.png"
+    with Image.new("RGB", (800, 1000), "white") as image:
+        ImageDraw.Draw(image).text((40, 40), "SYNTHETIC NO ROUTE", fill="black")
+        image.save(missing)
+    inputs = {path: path.read_bytes() for path in (a1, a2, b1, b2, missing)}
+    a_before = assessment_graph(fixture, source)
+    b_before = assessment_graph(fixture, target)
+    assert not a_before.scan_references and not b_before.scan_references
+    assert not list_routing_failures(workspace_root=root)
+
+    # Cancellation is entirely read-only, even when invoked from another class.
+    snapshot = snapshot_tree(root)
+    run_menu(
+        entry,
+        (
+            *route_steps(root, target, (a2,)),
+            step("cancel", "", f"Source: {a2}", prompt=CONFIRM),
+            step("quit", "q", "1. Route scans"),
+        ),
+    )
+    require_delta(snapshot, snapshot_tree(root), {})
+
+    # Reverse logical order: page 2 arrives first, through the other class.
+    other_tree = root / "classes" / target.class_id
+    other_before = snapshot_tree(other_tree)
+    run_menu(
+        entry,
+        (
+            *route_steps(root, target, (a2,)),
+            step("route", "ROUTE", f"Source: {a2}", prompt=CONFIRM),
+            step("receipt", "", "Dispatched: 1", "Review required: 0",
+                 prompt=PAUSE),
+            step("back", "b", "1. Route scans"),
+            step("quit", "q", "R. Route or review scans"),
+        ),
+    )
+    partial = check_return_delta(fixture, source, a_before, {a_ids[1]: a2})
+    require_delta(other_before, snapshot_tree(other_tree), {})
+    assert assessment_graph(fixture, target) == b_before
+
+    # One shared batch completes source and target and retains one unroutable input.
+    run_menu(
+        entry,
+        (
+            *route_steps(root, source, (a1, b1, b2, missing)),
+            step("route", "ROUTE", "Source files/folders: 4", prompt=CONFIRM),
+            step("receipt", "", "Sources: 4", "Dispatched: 3",
+                 "Review required: 1", prompt=PAUSE),
+            step("back", "b", "1. Route scans"),
+            step("quit", "q", "R. Route or review scans"),
+        ),
+    )
+    check_return_delta(fixture, source, partial, {a_ids[0]: a1})
+    check_return_delta(fixture, target, b_before, dict(zip(b_ids, (b1, b2))))
+    failures = list_routing_failures(workspace_root=root)
+    assert len(failures) == 1
+    failure = load_routing_failure_metadata(root, failures[0].failure_id)
+    assert failure.failure_category == "payload_missing"
+    assert failure.source_filename == missing.name
+    assert failure.source_page_number == 1
+    assert failure.retained_source_path is not None
+    assert failure.source_sha256 == hashlib.sha256(inputs[missing]).hexdigest()
+    assert (root / failure.retained_source_path).read_bytes() == inputs[missing]
+    assert all(path.read_bytes() == data for path, data in inputs.items())
