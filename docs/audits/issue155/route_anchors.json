@@ -1,0 +1,139 @@
+{
+  "schema": "concord.issue155.route-anchors/1",
+  "frozen_matrix": "docs/audits/issue140/teacher_operation_matrix.csv",
+  "frozen_operations": 3685,
+  "scope": "selected frozen navigation and service anchors for scenario planning only; not current source mapping or semantic review",
+  "scenarios": [
+    {
+      "id": "A1",
+      "frozen_operation_ids": [],
+      "disposition": "NON_MENU_GATE",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "A2",
+      "frozen_operation_ids": [
+        "concord/menu.py::launch_menu::ENTRY",
+        "concord/menu_activity.py::launch_activity_management_menu::ENTRY",
+        "concord/menu_activity.py::select_activity::ENTRY",
+        "concord/menu_activity.py::select_activity::list_activities::1",
+        "concord/menu_activity.py::launch_activity_context_menu::ENTRY"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "B1",
+      "frozen_operation_ids": [
+        "concord/menu_guided_activity.py::launch_guided_activity_menu::ENTRY",
+        "concord/menu_guided_activity.py::_create_fresh::create_activity_context::1",
+        "concord/menu_group_plan.py::launch_group_plan_menu::ENTRY",
+        "concord/menu_group_plan_application.py::apply_approved_group_plan_from_menu::apply_group_plan::1",
+        "concord/menu_packet_generation.py::launch_packet_generation_menu::ENTRY",
+        "concord/menu_packet_generation.py::_generate::prepare_packet_instantiation::1",
+        "concord/menu_packet_generation.py::_generate::prepare_packet_instantiation::2",
+        "concord/menu_packet_generation.py::_generate::prepare_packet_instantiation::3",
+        "concord/menu_packet_generation.py::_render_instance::render_packet_instance::1"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "B2",
+      "frozen_operation_ids": [
+        "concord/menu_guided_activity.py::_create_from_activity::copy_activity::1",
+        "concord/menu_guided_activity.py::launch_guided_continue_setup::ENTRY",
+        "concord/menu_guided_activity.py::launch_guided_setup_for_activity::show_activity::1"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "C1",
+      "frozen_operation_ids": [
+        "concord/menu_artifact.py::launch_collect_work_menu::ENTRY",
+        "concord/menu_scan.py::launch_scan_routing_menu::ENTRY",
+        "concord/menu_artifact.py::_assemble::ENTRY"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "C2",
+      "frozen_operation_ids": [
+        "concord/menu_artifact.py::_launch_attribution_review_menu::ENTRY",
+        "concord/menu_artifact.py::_commit_attribution_confirmation::batch_confirm_artifact_attribution::1"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "D1",
+      "frozen_operation_ids": [
+        "concord/menu_artifact.py::launch_review_work_menu::ENTRY",
+        "concord/menu_artifact.py::_quick_review_selected::record_routine_artifact_review::1",
+        "concord/menu_artifact.py::_record_moderation::add_moderation_record::1",
+        "concord/menu_artifact_scoring.py::launch_selected_artifact_scoring::ENTRY",
+        "concord/menu_artifact_scoring.py::_record_selected_artifact_score::record_prepared_routine_score::1",
+        "concord/menu_artifact_scoring.py::_record_another_criterion::record_prepared_routine_score::1"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "D2",
+      "frozen_operation_ids": [
+        "concord/menu_artifact_scoring.py::_choose_criterion::ENTRY",
+        "concord/menu_scoring.py::_create_criterion_set::show_activity::1"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "E1",
+      "frozen_operation_ids": [
+        "concord/menu_activity.py::launch_share_menu::ENTRY",
+        "concord/menu_publication.py::launch_share_results_menu::ENTRY",
+        "concord/menu_publication.py::_publish::ENTRY"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "E2",
+      "frozen_operation_ids": [],
+      "disposition": "NON_MENU_GATE",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "F1",
+      "frozen_operation_ids": [
+        "concord/menu_activity.py::launch_activity_context_menu::ENTRY",
+        "concord/menu_guided_activity.py::launch_guided_continue_setup::ENTRY"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "F2",
+      "frozen_operation_ids": [
+        "concord/menu.py::launch_menu::ENTRY",
+        "concord/menu_activity.py::launch_activity_context_menu::ENTRY"
+      ],
+      "disposition": "HISTORICAL_ANCHOR_ONLY",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "G1",
+      "frozen_operation_ids": [],
+      "disposition": "NON_MENU_GATE",
+      "current_route_status": "NOT_RUN"
+    },
+    {
+      "id": "G2",
+      "frozen_operation_ids": [],
+      "disposition": "NON_MENU_GATE",
+      "current_route_status": "NOT_RUN"
+    }
+  ]
+}
