@@ -1,0 +1,57 @@
+{
+  "schema": "concord.issue155.release-inputs/1",
+  "metadata_checked_utc": "2026-12-04",
+  "scope": "GitHub published asset metadata and tagged source; no new downloads of Meridian or Suite or installed downstream acceptance",
+  "assets": [
+    {
+      "repo": "pds-core",
+      "tag": "v0.6.6",
+      "filename": "pds_core-0.6.6-py3-none-any.whl",
+      "sha256": "d6d21e426092b0329bcfd69b6fbee44c345edc46794a914d847d5ea73a2b7301",
+      "range": "admitted exact Core",
+      "expected_capabilities": []
+    },
+    {
+      "repo": "pds-core",
+      "tag": "v0.6.7",
+      "filename": "pds_core-0.6.7-py3-none-any.whl",
+      "sha256": "f2e6cc3ce38683a9eb574782a6f61369be0f237ed4d19dd3e6a3fd55596dd0dd",
+      "range": "admitted exact Core",
+      "expected_capabilities": [
+        "classroom.menu.v1",
+        "classroom.roster_edits.v1",
+        "notes.cli.v1",
+        "notes.menu.v1",
+        "notes.records.v1",
+        "terminal.header.v1",
+        "terminal.notes_command.v1"
+      ]
+    },
+    {
+      "repo": "pds-concord",
+      "tag": "v0.3.4",
+      "filename": "pds_concord-0.3.4-py3-none-any.whl",
+      "sha256": "35fbebf4338420c83047f0cb4a09d06b22bb493abf4d67e6082e59ae4fc35b23",
+      "range": "historical reference; bytes authenticated #154; replay pending"
+    },
+    {
+      "repo": "pds-meridian",
+      "tag": "v0.4.3",
+      "filename": "pds_meridian-0.4.3-py3-none-any.whl",
+      "sha256": "4ce73b90202e626f7772b77bdad7a63c1ba1b27709d51d2bebb41b0aaf9f2fed",
+      "range": "Core >=0.6.5,<0.7; optional Concord >=0.3.2",
+      "reader_contract": "concord_academic_result_reader_v1",
+      "disposition": "CANDIDATE_FOR_REAL_INSTALLED_SMOKE",
+      "contract_source": "meridian/concord_adapter.py"
+    },
+    {
+      "repo": "pds-paper-data-suite",
+      "tag": "v0.1.0",
+      "filename": "paper_data_suite-0.1.0-py3-none-any.whl",
+      "sha256": "4830a3cbffad7c2a6ad237df8730e8da1acb78c7f462bfef683d8d889ee162b9",
+      "range": "metadata Core >=0.6.3,<0.7; exact qualified Core 0.6.3 and Concord 0.2.0",
+      "disposition": "BLOCKED_EXTERNAL_CURRENT_COMPOSITION",
+      "contract_source": "README.md"
+    }
+  ]
+}

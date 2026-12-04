@@ -20,6 +20,7 @@ def main() -> int:
                 "-ra",
                 "tests/test_issue155_slice_a_inventory.py",
                 "tests/test_issue155_slice_a_harness.py",
+                "tests/test_issue155_slice_a_contracts.py",
                 "--durations=10",
             ],
             cwd=ROOT,
