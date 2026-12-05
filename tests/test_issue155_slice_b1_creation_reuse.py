@@ -358,7 +358,6 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     qualify_assembly_and_attribution(fixture, source, target, returns)
 
     from issue155_review import qualify_reviews_and_moderation
-
     from issue155_scoring import (
         add_named_student_subject,
         qualify_distinct_scores,
