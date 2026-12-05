@@ -356,6 +356,10 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     returns = tmp_path / "digital-returns"
     qualify_return_intake(fixture, source, target, returns)
     qualify_assembly_and_attribution(fixture, source, target, returns)
+
+    from issue155_review import qualify_reviews_and_moderation
+
+    qualify_reviews_and_moderation(fixture, source, target)
     assert store.load() == saved
 
 
