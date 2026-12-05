@@ -366,6 +366,10 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     add_named_student_subject(fixture, target)
     qualify_reviews_and_moderation(fixture, source, target)
     qualify_distinct_scores(fixture, source, target)
+
+    from issue155_publication import qualify_initial_publication
+
+    qualify_initial_publication(fixture, source, target)
     assert store.load() == saved
 
 
