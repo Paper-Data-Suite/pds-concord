@@ -7,10 +7,13 @@ from pathlib import Path
 import pytest
 from issue140_slice2_fixtures import ACTIVITY_ID, ACTOR, SOURCE_CLASS, build_workspace
 from issue155_harness import require_delta, snapshot_tree
-from pds_core.standards import write_workspace_standards_library
+from pds_core.standards import (
+    load_workspace_standards_library,
+    write_workspace_standards_library,
+)
 
 from concord.models import EvidenceReference, PrivacyPolicy
-from concord.storage_errors import ConcordStorageValidationError
+from concord.storage_errors import ConcordStorageGraphIntegrityError
 from concord.workflows import (
     AddArtifactReviewRequest,
     AddModerationRecordRequest,
@@ -105,11 +108,19 @@ def test_review_moderation_readers_use_canonical_standards(
 
     before = snapshot_tree(root)
     if orientation != "evidence_only":
+        # Both admitted Core releases return an empty library when absent.
+        empty = load_workspace_standards_library(root)
+        assert not empty.standards and not empty.profiles
         for read in readers():
-            with pytest.raises(
-                ConcordStorageValidationError, match="standards_library"
-            ):
+            with pytest.raises(ConcordStorageGraphIntegrityError) as caught:
                 read()
+            assert [
+                (issue.code, issue.record_kind, issue.record_id, issue.field_path)
+                for issue in caught.value.issues
+            ] == [
+                ("standards.profile.missing", "activity", ACTIVITY_ID,
+                 ("standards_profile_id",)),
+            ]
         assert list_artifact_reviews(
             *args, workspace_root=root, standards_library=library
         )[0].artifact_review_id == "synthetic-review"
