@@ -351,7 +351,11 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     assert store.load() == saved
 
     # Actual marked page images, never reconstructed QR payloads or fake scans.
-    qualify_return_intake(fixture, source, target, tmp_path / "digital-returns")
+    from issue155_collection import qualify_assembly_and_attribution
+
+    returns = tmp_path / "digital-returns"
+    qualify_return_intake(fixture, source, target, returns)
+    qualify_assembly_and_attribution(fixture, source, target, returns)
     assert store.load() == saved
 
 
@@ -1210,6 +1214,10 @@ def qualify_return_intake(
     partial = check_return_delta(fixture, source, a_before, {a_ids[1]: a2})
     require_delta(other_before, snapshot_tree(other_tree), {})
     assert assessment_graph(fixture, target) == b_before
+
+    from issue155_collection import assert_incomplete_collection_is_read_only
+
+    assert_incomplete_collection_is_read_only(fixture, source)
 
     # One shared batch completes source and target and retains one unroutable input.
     run_menu(
