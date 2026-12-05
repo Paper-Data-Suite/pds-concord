@@ -359,7 +359,14 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
 
     from issue155_review import qualify_reviews_and_moderation
 
+    from issue155_scoring import (
+        add_named_student_subject,
+        qualify_distinct_scores,
+    )
+
+    add_named_student_subject(fixture, target)
     qualify_reviews_and_moderation(fixture, source, target)
+    qualify_distinct_scores(fixture, source, target)
     assert store.load() == saved
 
 
@@ -1076,6 +1083,12 @@ def write_digital_returns(
                     f"SYNTHETIC {prefix} LOGICAL PAGE {index + 1}",
                     fill=(30, 30, 160),
                 )
+                if prefix == "target" and index == 0:
+                    draw.text(
+                        (40, image.height - 105),
+                        "SYNTHETIC: Learner01 cited evidence; Cluster compared claims.",
+                        fill=(30, 30, 160),
+                    )
                 destination = folder / f"{prefix}-page-{index + 1}.png"
                 image.save(destination)
                 paths.append(destination)
