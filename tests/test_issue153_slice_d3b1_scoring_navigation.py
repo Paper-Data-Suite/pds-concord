@@ -57,11 +57,16 @@ def _forbidden(*_args: object, **_kwargs: object) -> None:
 
 
 @pytest.mark.parametrize(("action", "prompt"), ROUTES)
-@pytest.mark.parametrize("choice", ("b", "m", "q"))
+@pytest.mark.parametrize("choice", ("b", "m", "q", "eof"))
 def test_assessment_action_navigation_unwinds(
     monkeypatch: pytest.MonkeyPatch, action: str, prompt: str, choice: str
 ) -> None:
-    monkeypatch.setattr("builtins.input", lambda _prompt="": choice)
+    def read(_prompt: str = "") -> str:
+        if choice == "eof":
+            raise EOFError
+        return choice
+
+    monkeypatch.setattr("builtins.input", read)
     monkeypatch.setattr(scoring, "_latest", lambda *_a: ACTIVITY)
     monkeypatch.setattr(scoring, "_library", lambda: None)
     monkeypatch.setattr(scoring, "_handle_error", _forbidden)
@@ -112,7 +117,7 @@ def test_assessment_action_navigation_unwinds(
     if choice == "b":
         assert run(*args) is None
     else:
-        error = ReturnToMainMenu if choice == "m" else QuitPDS
+        error = {"m": ReturnToMainMenu, "q": QuitPDS, "eof": EOFError}[choice]
         with pytest.raises(error):
             run(*args)
 

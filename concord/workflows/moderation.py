@@ -29,6 +29,7 @@ from concord.workflows._collaboration import (
     require_new_identity,
     work_ref,
 )
+from concord.workflows.artifact import _load_artifact_graph
 from concord.workflows.context import (
     Clock,
     actor_reference,
@@ -553,10 +554,8 @@ def list_moderation_records(
     root = resolve_read_workspace_root(workspace_root)
     if root is None:
         return ()
-    graph, revision, _ = load_graph(
-        root,
-        work_ref(class_id, activity_id),
-        standards_library,
+    graph, revision, _ = _load_artifact_graph(
+        root, class_id, activity_id, standards_library=standards_library
     )
     current_ids = frozenset(
         item.moderation_record_id for item in _moderation_heads(graph)
@@ -586,10 +585,8 @@ def show_moderation_record(
         raise ConcordWorkflowNotFoundError(
             f"Moderation Record is not available: {moderation_record_id}"
         )
-    graph, revision, _ = load_graph(
-        root,
-        work_ref(class_id, activity_id),
-        standards_library,
+    graph, revision, _ = _load_artifact_graph(
+        root, class_id, activity_id, standards_library=standards_library
     )
     record = _require_moderation(graph, moderation_record_id)
     current_ids = frozenset(
@@ -630,10 +627,8 @@ def list_applicable_moderation_records(
     root = resolve_read_workspace_root(workspace_root)
     if root is None:
         return ()
-    graph, revision, _ = load_graph(
-        root,
-        work_ref(class_id, activity_id),
-        standards_library,
+    graph, revision, _ = _load_artifact_graph(
+        root, class_id, activity_id, standards_library=standards_library
     )
     _validate_evidence_lineage(root, graph, activity_id, evidence_reference)
     _validate_subjects(root, class_id, graph, activity_id, subject_context)
@@ -658,10 +653,8 @@ def assess_moderation_requirement(
     root = resolve_read_workspace_root(workspace_root)
     if root is None:
         raise ConcordWorkflowNotFoundError(f"Activity is not available: {activity_id}")
-    graph, revision, _ = load_graph(
-        root,
-        work_ref(class_id, activity_id),
-        standards_library,
+    graph, revision, _ = _load_artifact_graph(
+        root, class_id, activity_id, standards_library=standards_library
     )
     artifact = _validate_evidence_lineage(
         root,
