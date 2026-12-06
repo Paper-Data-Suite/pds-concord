@@ -19,6 +19,18 @@ import tempfile
 from pathlib import Path
 from time import perf_counter
 
+import meridian
+import pds_core
+from meridian.diagnostics import default_diagnostics_dependencies
+from meridian.evidence import NativeScaledValue
+from meridian.ingestion import (
+    PublicationAuthorizationDecision,
+    PublicationAuthorizationDeniedError,
+    PublicationAuthorizationRequest,
+    PublicationDiscoveryRequest,
+    discover_publication_candidates,
+    prepare_publication_invocation,
+)
 from pds_core.academic_catalog import PublicationCatalogQuery
 from pds_core.publication_storage import (
     get_current_publication_record,
@@ -30,8 +42,6 @@ from pds_core.routing_models import ModuleWorkRef
 from pds_core.standards import load_workspace_standards_library
 
 import concord
-import meridian
-import pds_core
 from concord.academic_result_manifest_generation import (
     GenerateAcademicResultManifestRequest,
 )
@@ -45,16 +55,7 @@ from concord.workflows import (
     ScoreEvidenceLinkSpec,
     WorkflowActor,
     list_activities,
-)
-from meridian.diagnostics import default_diagnostics_dependencies
-from meridian.evidence import NativeScaledValue
-from meridian.ingestion import (
-    PublicationAuthorizationDecision,
-    PublicationAuthorizationDeniedError,
-    PublicationAuthorizationRequest,
-    PublicationDiscoveryRequest,
-    discover_publication_candidates,
-    prepare_publication_invocation,
+    replace_score,
 )
 
 SOURCE = "issue140-synthetic-period2"
