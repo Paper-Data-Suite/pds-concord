@@ -230,7 +230,7 @@ def qualify_publication_lifecycle(
         first_manifest
     )
     assert load_record_graph_at_snapshot(
-        root, work, original.snapshot_revision, standards_library=library,
+        root, work, original.snapshot_revision,
     ) == original
 
     request = GenerateAcademicResultManifestRequest(
