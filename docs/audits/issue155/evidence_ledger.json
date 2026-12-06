@@ -386,13 +386,15 @@
         "tests/test_issue155_slice_f1a_process_restart.py"
       ],
       "failing_candidate": "15ed287c2d7d26e17f09cfa122e469da9231a9af",
-      "verification": "Pending exact repaired candidate local and hosted execution; no unauthorized write observed or independently ruled out yet."
+      "verification": "Owner repaired candidate c9d64d0 reached final summary comparison: both preauthorization EOF/no-write checks, authorized copy/draft, exact canonical draft and read-only reopen passed. Final stale expected summary revision is a harness defect. Full fixed-after qualification remains pending.",
+      "fix": "c9d64d0133a7f760f2d7bdf41c9404fd35572fdf"
     }
   ],
   "notes": [
     "Initial scenarios.json and route_anchors.json remain frozen baseline inventories. This additive ledger does not assert every subscenario is covered.",
     "E1b historical-reader TypeError and D1b lint were harness defects, not production findings; see slice receipts.",
-    "No OWNER_ACCEPTED_EXCEPTION is recorded; open boundaries must receive explicit disposition before closure."
+    "No OWNER_ACCEPTED_EXCEPTION is recorded; open boundaries must receive explicit disposition before closure.",
+    "G3 harness correction: expected target ActivitySummary snapshot_revision advances from 1 to 2 after authorized GroupPlan creation; every other summary field and entire ordered population must remain equal. See slice_g3_summary_revision_correction.md."
   ],
   "g2_execution": {
     "candidate": "7b654436764755f379eec5976e8833007f83db24",

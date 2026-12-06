@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -238,7 +239,13 @@ def test_real_process_preparation_restart(
     assert "2. Edit planned groups" in output
     require_delta(before, snapshot_tree(root), {})
     assert reload() == draft
-    assert list_activities(workspace_root=root) == activities
+    # Draft creation is the single authorized revision advance. Preserve
+    # every other summary field, population, and ordering exactly.
+    expected_activities = tuple(
+        replace(item, snapshot_revision=2) if item == target else item
+        for item in activities
+    )
+    assert list_activities(workspace_root=root) == expected_activities
     assert list_work_snapshots(root, work) == (1, 2)
     require_delta(source_before, snapshot_tree(root / "classes" / SOURCE_CLASS), {})
     assert store.load() == saved
