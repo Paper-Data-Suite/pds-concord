@@ -1028,7 +1028,7 @@ def launch_guided_activity_menu(state: MenuSessionContext) -> None:
             pause_for_user()
     except CancelMenuAction:
         return
-    except (ReturnToMainMenu, QuitPDS):
+    except (ReturnToMainMenu, QuitPDS, EOFError):
         raise
     except ConcordStoragePartialSuccessError:
         show_result(
@@ -1719,7 +1719,7 @@ def launch_guided_continue_setup(state: MenuSessionContext) -> None:
         launch_guided_setup_for_activity(activity, state)
     except CancelMenuAction:
         return
-    except (ReturnToMainMenu, QuitPDS):
+    except (ReturnToMainMenu, QuitPDS, EOFError):
         raise
     except Exception as error:
         show_result("Continue Classroom Setup", (str(error),))

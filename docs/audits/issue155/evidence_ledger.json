@@ -375,6 +375,18 @@
       ],
       "fix": "b7ef494e48ce3a1179b8f32baaeeba31976ed927",
       "verification": "75 local tests and G1 installed/source matrix"
+    },
+    {
+      "id": "155-G3",
+      "status": "FAIL",
+      "severity": "P2",
+      "invariant": "EOF at guided preparation authorization or receipt must reach the root clean-exit handler without an application error or inferred write.",
+      "evidence": [
+        "docs/audits/issue155/slice_g3_eof_repair.md",
+        "tests/test_issue155_slice_f1a_process_restart.py"
+      ],
+      "failing_candidate": "15ed287c2d7d26e17f09cfa122e469da9231a9af",
+      "verification": "Pending exact repaired candidate local and hosted execution; no unauthorized write observed or independently ruled out yet."
     }
   ],
   "notes": [
