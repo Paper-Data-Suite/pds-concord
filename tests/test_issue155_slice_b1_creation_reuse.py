@@ -370,6 +370,10 @@ def test_real_create_cancel_copy_resume_and_target_cluster_draft(
     from issue155_publication import qualify_initial_publication
 
     qualify_initial_publication(fixture, source, target)
+
+    from issue155_publication_lifecycle import qualify_publication_lifecycle
+
+    qualify_publication_lifecycle(fixture, source, target)
     assert store.load() == saved
 
 
