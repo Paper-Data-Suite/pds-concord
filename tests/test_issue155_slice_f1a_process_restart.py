@@ -8,7 +8,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from issue140_slice2_fixtures import ACTIVITY_ID, SOURCE_CLASS, TARGET_CLASS, build_workspace
+from issue140_slice2_fixtures import (
+    ACTIVITY_ID,
+    SOURCE_CLASS,
+    TARGET_CLASS,
+    build_workspace,
+)
 from issue155_harness import require_delta, snapshot_tree
 from pds_core.routing_models import ModuleWorkRef
 from pds_core.standards import write_workspace_standards_library
