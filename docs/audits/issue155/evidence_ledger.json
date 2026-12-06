@@ -1,0 +1,391 @@
+{
+  "schema": "concord.issue155.evidence/1",
+  "baseline": "2920fdf317883aad43895e36497aa159fe9c69b5",
+  "qualified_candidate": "ff2e624e8c208881c5394846eb4136ecaf4282ef",
+  "qualified_tree": "0943bc44cb6e82126d1c38d0a036643adf020df4",
+  "ci": {
+    "run": 47698604383,
+    "pr_merge_commit": "d62688abcb105ce8b58d610df0f0eca81d6f9439",
+    "pr_merge_tree": "0943bc44cb6e82126d1c38d0a036643adf020df4",
+    "source_jobs_pass": 16,
+    "installed_lanes": [
+      {
+        "os": "ubuntu-latest",
+        "python": "3.11",
+        "core": "0.6.6",
+        "job": 146237206734,
+        "artifact": 16009176952,
+        "source_pass": 4281,
+        "source_skip": 31,
+        "installed_pass": 28,
+        "installed_skip": 0,
+        "installed_seconds": 227.125,
+        "status": "PASS"
+      },
+      {
+        "os": "ubuntu-latest",
+        "python": "3.11",
+        "core": "0.6.7",
+        "job": 146237206789,
+        "artifact": 16008956104,
+        "source_pass": 4311,
+        "source_skip": 1,
+        "installed_pass": 28,
+        "installed_skip": 0,
+        "installed_seconds": 165.691,
+        "status": "PASS"
+      },
+      {
+        "os": "windows-latest",
+        "python": "3.14",
+        "core": "0.6.6",
+        "job": 146237206739,
+        "artifact": 16009426999,
+        "source_pass": 4280,
+        "source_skip": 32,
+        "installed_pass": 28,
+        "installed_skip": 0,
+        "installed_seconds": 251.118,
+        "status": "PASS"
+      },
+      {
+        "os": "windows-latest",
+        "python": "3.14",
+        "core": "0.6.7",
+        "job": 146237206881,
+        "artifact": 16008384212,
+        "source_pass": 4310,
+        "source_skip": 2,
+        "installed_pass": 28,
+        "installed_skip": 0,
+        "installed_seconds": 214.457,
+        "status": "PASS"
+      }
+    ],
+    "receipt_access": "Four job logs inspected; four receipt artifact IDs verified present. Archive contents not independently unpacked in this session."
+  },
+  "fixtures": {
+    "class_a": {
+      "id": "issue140-synthetic-period2",
+      "students": 29,
+      "clusters": [
+        5,
+        5,
+        5,
+        5,
+        4,
+        5
+      ]
+    },
+    "class_b": {
+      "id": "issue140-synthetic-period4",
+      "students": 30,
+      "clusters": [
+        6,
+        5,
+        5,
+        3,
+        6,
+        5
+      ]
+    },
+    "standard": "SL.PE.11-12.1",
+    "teacher": "issue155-synthetic-teacher",
+    "provenance": "Synthetic; generated packet pages digitally reingested; no real student data."
+  },
+  "gates": [
+    {
+      "id": "A1",
+      "status": "PASS",
+      "tier": "source_inventory",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_a_foundation.md",
+        "docs/audits/issue155/slice_a_capability_inventory.md",
+        "tests/test_issue155_slice_a_contracts.py"
+      ],
+      "limitation": "Frozen route anchors are historical only; #162 semantic audit is separate.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "A2",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_a_foundation.md",
+        "tests/test_issue155_slice_a_harness.py"
+      ],
+      "limitation": "Strict input and exact-delta harness; not a physical terminal.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "B1",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_b1_creation_reuse.md",
+        "docs/audits/issue155/slice_b2_bulk_placement.md",
+        "docs/audits/issue155/slice_b3_assessment_reuse.md",
+        "docs/audits/issue155/slice_b4_packet_generation.md",
+        "tests/test_issue155_slice_b1_creation_reuse.py"
+      ],
+      "limitation": "Both exact six-Cluster layouts and generated two-page identities; digital only.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "B2",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_b1_creation_reuse.md",
+        "docs/audits/issue155/slice_b3_assessment_reuse.md",
+        "tests/test_issue155_slice_b1_creation_reuse.py"
+      ],
+      "limitation": "In-process menu resumption, not fresh-process preparation restart.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "C1",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_c1_return_intake.md",
+        "docs/audits/issue155/slice_c2_assembly_attribution.md",
+        "tests/test_issue155_slice_b1_creation_reuse.py",
+        "tests/issue155_collection.py"
+      ],
+      "limitation": "Actual generated page reingestion and verified assembly resolution; no physical scanner/viewer.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "C2",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_c2_assembly_attribution.md",
+        "docs/audits/issue155/slice_f1b_routing_recovery.md",
+        "tests/issue155_collection.py",
+        "tests/test_issue155_slice_f1b_routing_recovery.py"
+      ],
+      "limitation": "Explicit author and subject confirmation, replacement versions and actual QR ambiguity.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "D1",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_d1a_review_moderation.md",
+        "docs/audits/issue155/slice_d1a_reader_repair.md",
+        "docs/audits/issue155/slice_d1a_reader_regression_correction.md",
+        "docs/audits/issue155/slice_d1b_distinct_scores.md",
+        "tests/issue155_review.py",
+        "tests/issue155_scoring.py",
+        "tests/test_issue155_slice_d1a_standards_readers.py"
+      ],
+      "limitation": "Native evidence links; exact reviewed/scored assembly version not recorded, truthfully disclosed.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "D2",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_d2a_score_modes.md",
+        "docs/audits/issue155/slice_d2b_score_guards.md",
+        "tests/test_issue155_slice_d2a_score_modes.py",
+        "tests/test_issue155_slice_d2b_score_guards.py"
+      ],
+      "limitation": "Real mode/disposition menus, canonical Standards and label refusal, stale commit.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "E1",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_e1a_initial_publication.md",
+        "docs/audits/issue155/slice_e1b_publication_lifecycle.md",
+        "docs/audits/issue155/slice_e1b_historical_reader_correction.md",
+        "tests/issue155_publication.py",
+        "tests/issue155_publication_lifecycle.py"
+      ],
+      "limitation": "Native correction service; teacher Share/Stop; synthetic authorization policy, not deployed.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "E2",
+      "status": "PASS",
+      "tier": "installed_downstream",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_e2_installed_meridian.md",
+        "docs/audits/issue155/slice_e2_owner_receipt.md",
+        "tests/issue155_meridian_consumer.py"
+      ],
+      "limitation": "Windows AMD64 Python 3.11.9 Core 0.6.7 and released Meridian 0.4.3, earlier exact candidate 99e9997; no Grade policy.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "F1",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_f1a_process_restart.md",
+        "docs/audits/issue155/slice_f1a_eof_repair.md",
+        "docs/audits/issue155/slice_f1b_routing_recovery.md",
+        "docs/audits/issue155/slice_d2b_score_guards.md",
+        "tests/test_issue155_slice_f1a_process_restart.py",
+        "tests/test_issue155_slice_f1b_routing_recovery.py",
+        "tests/test_issue155_slice_d2b_score_guards.py"
+      ],
+      "limitation": "Consequential witnessed recovery boundaries, not exhaustive arbitrary fault injection.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "F2",
+      "status": "PASS",
+      "tier": "source_and_installed",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_f2_shared_experience.md",
+        "docs/audits/issue155/slice_g1_installed_journey.md",
+        "tests/test_issue155_slice_f2_notes_score_boundary.py",
+        "tests/test_issue153_slice_f_notes_integration.py",
+        "tests/test_issue153_slice_c2_screen_lifecycle.py"
+      ],
+      "limitation": "Actual admitted Core versions; synthetic interactive detection, no physical TTY.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "G1",
+      "status": "PASS",
+      "tier": "installed_candidate",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [
+        "docs/audits/issue155/slice_g1_installed_journey.md",
+        "tests/test_issue155_slice_b1_creation_reuse.py",
+        "tests/test_issue155_slice_f2_notes_score_boundary.py"
+      ],
+      "limitation": "Four full lanes, 28/28 each; published reference independently pending.",
+      "owner": "Concord #155"
+    },
+    {
+      "id": "G2",
+      "status": "NOT_RUN",
+      "tier": "audit_handoff",
+      "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
+      "references": [],
+      "limitation": "Handoff candidate requires exact-head CI, historical reference receipt and owner review.",
+      "owner": "Concord #155"
+    }
+  ],
+  "outstanding": [
+    {
+      "id": "B2.process_preparation_restart",
+      "status": "NOT_RUN",
+      "owner": "Concord #155 / #156–158",
+      "consequence": "F1a proves actual Score process restart, not interrupted preparation across OS processes; assess additional witness before final closure."
+    },
+    {
+      "id": "C2.viewer_physical",
+      "status": "NOT_RUN",
+      "owner": "Concord #159",
+      "consequence": "Verified PDF resolution is not actual external viewer or deep-path physical classroom acceptance."
+    },
+    {
+      "id": "D1.exact_version_binding",
+      "status": "NOT_RUN",
+      "owner": "Concord #156–158",
+      "consequence": "Native Review/Score metadata does not assert exact scanned-file version; assess requirement vs present honest disclosure. No fabricated binding."
+    },
+    {
+      "id": "F1.other_fault_boundaries",
+      "status": "NOT_RUN",
+      "owner": "Concord #156–158",
+      "consequence": "Observed EOF repair scoped to assessment/Score; other menu interruption and partial-failure boundaries need independent review."
+    },
+    {
+      "id": "F2.suite_release",
+      "status": "BLOCKED_EXTERNAL",
+      "owner": "Suite / #159–160",
+      "consequence": "Released Suite 0.1.0 qualified with Core 0.6.3 and Concord 0.2.0; current released composition not established here."
+    },
+    {
+      "id": "F2.legacy_notes",
+      "status": "NOT_APPLICABLE",
+      "owner": "Core 0.6.6",
+      "consequence": "No Notes public capability on exact legacy release; ordinary scoring/absence of advertisement tested."
+    },
+    {
+      "id": "E2.current_candidate_replay",
+      "status": "NOT_RUN",
+      "owner": "Concord #160",
+      "consequence": "Actual installed Meridian receipt belongs to 99e9997; later EOF repair requires final exact release consumer recheck, no Meridian production changes."
+    },
+    {
+      "id": "G1.published_reference",
+      "status": "NOT_RUN",
+      "owner": "Concord #155",
+      "consequence": "New separate historical wheel smoke pending execution; not candidate feature equivalence."
+    },
+    {
+      "id": "G1.physical_native_arm64",
+      "status": "NOT_RUN",
+      "owner": "Concord #159–160",
+      "consequence": "Physical printing/scanning, external viewer, native ARM64 and actual interactive terminal release gates remain."
+    },
+    {
+      "id": "G2.independent_audits",
+      "status": "NOT_RUN",
+      "owner": "Concord #156–158 / #162",
+      "consequence": "No independent audit has been performed by this author; do not substitute this ledger."
+    },
+    {
+      "id": "G2.final_merge",
+      "status": "NOT_RUN",
+      "owner": "Owner / #155",
+      "consequence": "Review exact final candidate and authorize merge; no tag or release; post-merge CI separately required."
+    }
+  ],
+  "findings": [
+    {
+      "id": "155-D1a",
+      "status": "PASS",
+      "severity": "P1",
+      "invariant": "Canonical Review and Moderation readers resolve actual Standards context.",
+      "evidence": [
+        "docs/audits/issue155/slice_d1a_reader_repair.md",
+        "docs/audits/issue155/slice_d1a_reader_regression_correction.md"
+      ],
+      "fix": "d0372cbf710f3c564b3fc9ceabdd89034825b739",
+      "verification": "G1 installed and full source matrix"
+    },
+    {
+      "id": "155-F1a",
+      "status": "PASS",
+      "severity": "P1",
+      "invariant": "EOF at academic authorization unwinds without inferred write or misleading scoring error.",
+      "evidence": [
+        "docs/audits/issue155/slice_f1a_eof_repair.md",
+        "docs/audits/issue155/slice_f1b_routing_recovery.md"
+      ],
+      "fix": "b7ef494e48ce3a1179b8f32baaeeba31976ed927",
+      "verification": "75 local tests and G1 installed/source matrix"
+    }
+  ],
+  "notes": [
+    "Initial scenarios.json and route_anchors.json remain frozen baseline inventories. This additive ledger does not assert every subscenario is covered.",
+    "E1b historical-reader TypeError and D1b lint were harness defects, not production findings; see slice receipts.",
+    "No OWNER_ACCEPTED_EXCEPTION is recorded; open boundaries must receive explicit disposition before closure."
+  ]
+}
