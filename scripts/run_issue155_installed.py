@@ -38,7 +38,7 @@ HELPERS = (
     "issue155_publication_lifecycle.py",
     "test_issue132_zxing3_scan.py",
 )
-EXPECTED_CASES = 28
+EXPECTED_CASES = 29
 TIMEOUT = 3600
 
 # The child imports and verifies package origins before adding the copied

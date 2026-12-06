@@ -285,7 +285,7 @@
       "tier": "audit_handoff",
       "scope": "Witnessed scope only; outstanding subcases are separately dispositioned.",
       "references": [],
-      "limitation": "Handoff candidate requires exact-head CI, historical reference receipt and owner review.",
+      "limitation": "Exact G2 CI and historical reference execution PASS; final G3 witness, scope disposition and owner review pending.",
       "owner": "Concord #155"
     }
   ],
@@ -294,7 +294,7 @@
       "id": "B2.process_preparation_restart",
       "status": "NOT_RUN",
       "owner": "Concord #155 / #156–158",
-      "consequence": "F1a proves actual Score process restart, not interrupted preparation across OS processes; assess additional witness before final closure."
+      "consequence": "G3 adds a fresh-process preparation witness; execution pending. No claim of arbitrary forced termination or all preparation fault boundaries."
     },
     {
       "id": "C2.viewer_physical",
@@ -331,12 +331,6 @@
       "status": "NOT_RUN",
       "owner": "Concord #160",
       "consequence": "Actual installed Meridian receipt belongs to 99e9997; later EOF repair requires final exact release consumer recheck, no Meridian production changes."
-    },
-    {
-      "id": "G1.published_reference",
-      "status": "NOT_RUN",
-      "owner": "Concord #155",
-      "consequence": "New separate historical wheel smoke pending execution; not candidate feature equivalence."
     },
     {
       "id": "G1.physical_native_arm64",
@@ -387,5 +381,27 @@
     "Initial scenarios.json and route_anchors.json remain frozen baseline inventories. This additive ledger does not assert every subscenario is covered.",
     "E1b historical-reader TypeError and D1b lint were harness defects, not production findings; see slice receipts.",
     "No OWNER_ACCEPTED_EXCEPTION is recorded; open boundaries must receive explicit disposition before closure."
-  ]
+  ],
+  "g2_execution": {
+    "candidate": "7b654436764755f379eec5976e8833007f83db24",
+    "tree": "66801a9ca92460fdb49af4f50d98e5e62415dc74",
+    "ci_run": 47704085315,
+    "merge_commit": "9e723e7ac83207082ad3925a0012f204f8b1933e",
+    "source_jobs_pass": 16,
+    "installed_cases_pass": 112,
+    "installed_skips": 0,
+    "installed_artifacts": [
+      16010772529,
+      16011170984,
+      16011428385,
+      16012515145
+    ],
+    "historical_reference": {
+      "status": "PASS",
+      "job": 146254516756,
+      "artifact": 16009929957,
+      "scope": "Authenticated published v0.3.4 root Quit with official Core 0.6.6; not feature equivalence."
+    },
+    "receipt_access": "Four full job logs inspected; all five artifact IDs verified present; archive bytes not independently unpacked."
+  }
 }
