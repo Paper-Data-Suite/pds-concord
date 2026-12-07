@@ -17,6 +17,7 @@ from concord.models import (
 )
 from concord.storage import commit_record_batch
 from concord.workflows._collaboration import load_graph, require_new_identity, work_ref
+from concord.workflows.artifact import _load_artifact_graph
 from concord.workflows.context import (
     Clock,
     actor_reference,
@@ -383,8 +384,8 @@ def list_artifact_reviews(
     root = resolve_read_workspace_root(workspace_root)
     if root is None:
         return ()
-    graph, revision, _ = load_graph(
-        root, work_ref(class_id, activity_id), standards_library
+    graph, revision, _ = _load_artifact_graph(
+        root, class_id, activity_id, standards_library=standards_library
     )
     current_ids = frozenset(item.artifact_review_id for item in _review_heads(graph))
     records = tuple(
@@ -419,7 +420,7 @@ def show_artifact_review(
         raise ConcordWorkflowNotFoundError(
             f"Artifact Review is not available: {artifact_review_id}"
         )
-    graph, revision, _ = load_graph(root, work_ref(class_id, activity_id))
+    graph, revision, _ = _load_artifact_graph(root, class_id, activity_id)
     review = _require_review(graph, artifact_review_id)
     _require_artifact(graph, activity_id, review.artifact_instance_id)
     current_ids = frozenset(item.artifact_review_id for item in _review_heads(graph))
@@ -437,7 +438,7 @@ def current_artifact_review(
     root = resolve_read_workspace_root(workspace_root)
     if root is None:
         return None
-    graph, revision, _ = load_graph(root, work_ref(class_id, activity_id))
+    graph, revision, _ = _load_artifact_graph(root, class_id, activity_id)
     _require_artifact(graph, activity_id, artifact_instance_id)
     review = _current_review_for_artifact(graph, artifact_instance_id)
     if review is None:

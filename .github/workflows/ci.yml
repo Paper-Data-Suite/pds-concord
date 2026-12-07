@@ -211,8 +211,43 @@ jobs:
       - name: Run complete repository qualification
         if: ${{ matrix.complete == true }}
         shell: pwsh
+        env:
+          PDS_ISSUE155_OUTPUT: ${{ runner.temp }}/issue155-installed
+          PDS_ISSUE155_PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           python scripts/validate_repository.py `
             --core-wheel "$env:PDS_CORE_WHEEL" `
             --legacy-core-wheel "$env:PDS_LEGACY_CORE_WHEEL"
           if ($LASTEXITCODE -ne 0) { throw "Complete repository qualification failed." }
+
+      - name: Retain installed #155 qualification receipts
+        if: ${{ always() && matrix.complete == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue155-installed-${{ matrix.os }}-py${{ matrix.python }}-core${{ matrix.core }}
+          path: ${{ runner.temp }}/issue155-installed/receipts/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Authenticate and exercise historical published Concord reference
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.11' && matrix.core == '0.6.6' }}
+        shell: pwsh
+        run: |
+          $published = Join-Path $env:RUNNER_TEMP "pds_concord-0.3.4-py3-none-any.whl"
+          Invoke-WebRequest `
+            -Uri "https://github.com/Paper-Data-Suite/pds-concord/releases/download/v0.3.4/pds_concord-0.3.4-py3-none-any.whl" `
+            -OutFile $published -ErrorAction Stop
+          python scripts/run_issue155_published_reference.py `
+            --core-wheel "$env:PDS_LEGACY_CORE_WHEEL" `
+            --published-wheel "$published" `
+            --output "${{ runner.temp }}/issue155-reference"
+          if ($LASTEXITCODE -ne 0) { throw "Historical reference failed." }
+
+      - name: Retain historical reference receipt
+        if: ${{ always() && matrix.os == 'ubuntu-latest' && matrix.python == '3.11' && matrix.core == '0.6.6' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue155-published-reference
+          path: ${{ runner.temp }}/issue155-reference/reference-receipt.json
+          if-no-files-found: warn
+          retention-days: 30

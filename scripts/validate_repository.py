@@ -254,6 +254,25 @@ def validate(
                 phase="installed-wheel smoke: #153 teacher experience",
                 timings=timings,
             )
+            # Keep the complete source validator and existing smoke gates.
+            # #155 runs the same connected witness outside the source tree.
+            issue155_output = Path(
+                os.environ.get("PDS_ISSUE155_OUTPUT", str(temp / "issue155-installed"))
+            )
+            _run(
+                [
+                    python,
+                    "scripts/run_issue155_installed.py",
+                    "--core-wheel",
+                    str(core_wheel),
+                    "--concord-wheel",
+                    wheel,
+                    "--output",
+                    str(issue155_output),
+                ],
+                phase="installed-wheel qualification: #155 connected witnesses",
+                timings=timings,
+            )
             _run(
                 [python, "scripts/check_package.py", wheel],
                 phase="package content",
