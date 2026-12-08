@@ -38,11 +38,11 @@ from concord.storage_serialization import (
 )
 
 EntryKind = Literal[
-    "directory", "file", "derived", "unknown", "unsafe",
+    "directory", "file", "guard", "derived", "unknown", "unsafe",
 ]
 Classification = Literal[
     "committed", "unpublished", "pointer_temp", "lock_unknown",
-    "directory", "unpublished_directory", "derived", "unknown", "unsafe",
+    "directory", "unpublished_directory", "guard", "derived", "unknown", "unsafe",
     "unclassified",
 ]
 ClosureStatus = Literal[
@@ -142,6 +142,8 @@ def _expected(parts: tuple[str, ...]) -> EntryKind:
     if parts[0] == "snapshots" and len(parts) == 2:
         return "file" if _revision_name(parts[1]) else "unknown"
     if parts[0] == ".locks" and len(parts) == 2:
+        if parts[1] == "canonical.guard":
+            return "guard"
         return "file" if parts[1] in {"write.lock", "catalog.lock"} else "unknown"
     if parts[0] == "records":
         if len(parts) == 2:
@@ -179,6 +181,16 @@ def _inventory(state: Path) -> dict[str, _Observed]:
             if expected == "directory":
                 for child in sorted(path.iterdir(), key=lambda item: item.name):
                     visit(child, (*parts, child.name))
+        elif (
+            expected == "guard"
+            and stat.S_ISREG(value.st_mode)
+            and value.st_size == 0
+            and value.st_nlink == 1
+            and value.st_ino != 0
+        ):
+            # Do not open/read a locked Windows byte range. This is file
+            # identity metadata, not proof of guard ownership or availability.
+            entries[key] = _Observed("guard", identity, 0)
         elif (
             expected == "file"
             and stat.S_ISREG(value.st_mode)
@@ -289,6 +301,8 @@ def _classify(
         return "unknown"
     if entry.kind == "derived":
         return "derived"
+    if entry.kind == "guard":
+        return "guard"
     if entry.kind == "directory":
         if (
             verified
@@ -333,6 +347,9 @@ def inspect_recovery_state(
         if "current.json" not in before:
             # A missing pointer never proves that prior data was uncommitted.
             evidence = set(before) - {".", "records", "snapshots", ".locks"}
+            guard = before.get(".locks/canonical.guard")
+            if guard is not None and guard.kind == "guard":
+                evidence.discard(".locks/canonical.guard")
             if evidence:
                 status = "ambiguous_initial"
                 blockers.add("recovery.initial_intent_unproven")

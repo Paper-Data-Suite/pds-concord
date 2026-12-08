@@ -48,6 +48,7 @@ from concord.storage_models import (
     ConcordWorkSnapshot,
 )
 from concord.storage_paths import (
+    canonical_guard_path,
     current_snapshot_path,
     locks_path,
     record_revision_path,
@@ -60,6 +61,7 @@ from concord.storage_paths import (
     work_root,
     write_lock_path,
 )
+from concord.storage_recovery_guard import exclusive_local_guard
 from concord.storage_serialization import (
     canonical_json_bytes,
     current_from_dict,
@@ -898,7 +900,47 @@ def commit_record_batch(
     lock_dir = locks_path(status.root, work)
     lock_dir.mkdir(parents=True, exist_ok=True)
     _require_safe_storage_directories(status.root, work)
-    lock = write_lock_path(status.root, work)
+    # The persistent local guard is independent of the durable interruption
+    # fence. Hold it across fence creation, canonical publication, verification
+    # and fence cleanup; keep the established fence/history checks unchanged.
+    result: ConcordStorageCommitResult | None = None
+    try:
+        with exclusive_local_guard(canonical_guard_path(status.root, work)):
+            _require_safe_storage_directories(status.root, work)
+            result = _commit_record_batch_under_guard(
+                status.root,
+                work,
+                candidate_map,
+                expected_snapshot_revision=expected_snapshot_revision,
+                standards_library=standards_library,
+            )
+    except OSError as error:
+        if result is None:
+            raise
+        # Guard close failure after the underlying operation returned cannot
+        # turn a completed academic commit into an apparent pre-write failure.
+        raise ConcordStoragePartialSuccessError(
+            "storage operation completed, but local guard release failed.",
+            durable_paths=(str(canonical_guard_path(status.root, work)),),
+            pointer_published=not result.no_op,
+            snapshot_revision=None if result.no_op else result.snapshot_revision,
+            snapshot_sha256=None if result.no_op else result.snapshot_sha256,
+        ) from error
+    if result is None:
+        raise ConcordStorageWriteError("guarded storage operation produced no result.")
+    return result
+
+
+def _commit_record_batch_under_guard(
+    root: Path,
+    work: ModuleWorkRef,
+    candidate_map: dict[tuple[str, str], Record],
+    *,
+    expected_snapshot_revision: int | None,
+    standards_library: Any,
+) -> ConcordStorageCommitResult:
+    """Internal commit implementation; caller holds the canonical guard."""
+    lock = write_lock_path(root, work)
     acquired = False
     pointer_published = False
     published_snapshot_revision: int | None = None
@@ -928,20 +970,20 @@ def commit_record_batch(
             raise ConcordStorageWriteError(
                 f"could not durably acquire Concord write lock {lock}: {error}"
             ) from error
-        marker_exists = work_marker_path(status.root, work).exists()
-        current_exists = current_snapshot_path(status.root, work).exists()
+        marker_exists = work_marker_path(root, work).exists()
+        current_exists = current_snapshot_path(root, work).exists()
         if marker_exists != current_exists:
             raise ConcordStorageIntegrityError(
                 "marker/current presence is contradictory."
             )
         if current_exists:
-            load_work_marker(status.root, work)
+            load_work_marker(root, work)
             (
                 current,
                 current_snapshot,
                 current_snapshot_sha256,
                 current_graph,
-            ) = _load_current_snapshot_state(status.root, work)
+            ) = _load_current_snapshot_state(root, work)
             _validate_loaded_graph_standards(current_graph, standards_library)
             loaded = ConcordLoadedRecordGraph(
                 current_graph,
@@ -950,7 +992,7 @@ def commit_record_batch(
             )
             current_revision = loaded.snapshot_revision
             _validate_canonical_write_history(
-                status.root,
+                root,
                 work,
                 current_snapshot,
             )
@@ -978,7 +1020,7 @@ def commit_record_batch(
                 raise ConcordStorageConflictError(
                     "no current snapshot exists for expected revision."
                 )
-            _validate_canonical_write_history(status.root, work, None)
+            _validate_canonical_write_history(root, work, None)
             current_revision = 0
             selected = {}
             all_records = {}
@@ -990,26 +1032,26 @@ def commit_record_batch(
             ref = selected.get(identity)
             if ref is not None:
                 old, _ = load_record_revision(
-                    status.root, work, *identity, ref.record_revision
+                    root, work, *identity, ref.record_revision
                 )
                 if record_to_dict(old) == record_to_dict(record):
                     continue
                 revision = ref.record_revision + 1
             else:
                 revision = 1
-            if record_revision_path(status.root, work, *identity, revision).exists():
+            if record_revision_path(root, work, *identity, revision).exists():
                 raise ConcordStorageIntegrityError(
                     "orphan/colliding record revision blocks commit: "
                     f"{identity[0]}:{identity[1]}:{revision}"
                 )
             changed.append((identity, record, revision))
         if not changed and current_revision:
-            current = load_current_snapshot(status.root, work)
+            current = load_current_snapshot(root, work)
             result = ConcordStorageCommitResult(
                 work, current.snapshot_revision, current.snapshot_sha256, (), True
             )
             raise _CommitComplete
-        state_path(status.root, work).mkdir(parents=True, exist_ok=True)
+        state_path(root, work).mkdir(parents=True, exist_ok=True)
         if not marker_exists:
             marker = ConcordWorkMarker(
                 CONCORD_STORAGE_SCHEMA_VERSION,
@@ -1018,13 +1060,13 @@ def commit_record_batch(
                 work.work_id,
                 CONCORD_NATIVE_RECORD_CONTRACT_VERSION,
             )
-            path = work_marker_path(status.root, work)
+            path = work_marker_path(root, work)
             _write_exclusive(path, serialize(marker))
             durable.append(str(path))
         new_refs = dict(selected)
         created: list[ConcordRecordRevisionRef] = []
         for identity, record, revision in changed:
-            path = record_revision_path(status.root, work, *identity, revision)
+            path = record_revision_path(root, work, *identity, revision)
             _require_no_symlink_ancestors(path)
             path.parent.mkdir(parents=True, exist_ok=True)
             envelope = ConcordRecordRevision(
@@ -1041,7 +1083,7 @@ def commit_record_batch(
             _write_exclusive(path, data)
             durable.append(str(path))
             persisted, persisted_envelope = load_record_revision(
-                status.root, work, identity[0], identity[1], revision
+                root, work, identity[0], identity[1], revision
             )
             if persisted != record or persisted_envelope != envelope:
                 raise ConcordStorageIntegrityError(
@@ -1053,7 +1095,7 @@ def commit_record_batch(
             new_refs[identity] = ref
             created.append(ref)
         next_revision = current_revision + 1
-        if snapshot_path(status.root, work, next_revision).exists():
+        if snapshot_path(root, work, next_revision).exists():
             raise ConcordStorageIntegrityError(
                 "orphan/colliding snapshot blocks commit."
             )
@@ -1070,14 +1112,14 @@ def commit_record_batch(
             ),
         )
         snapshot_data = serialize(snapshot)
-        _require_no_symlink_ancestors(snapshot_path(status.root, work, next_revision))
-        snapshot_path(status.root, work, next_revision).parent.mkdir(
+        _require_no_symlink_ancestors(snapshot_path(root, work, next_revision))
+        snapshot_path(root, work, next_revision).parent.mkdir(
             parents=True, exist_ok=True
         )
-        _write_exclusive(snapshot_path(status.root, work, next_revision), snapshot_data)
-        durable.append(str(snapshot_path(status.root, work, next_revision)))
+        _write_exclusive(snapshot_path(root, work, next_revision), snapshot_data)
+        durable.append(str(snapshot_path(root, work, next_revision)))
         verified_snapshot, verified_digest = load_work_snapshot(
-            status.root, work, next_revision
+            root, work, next_revision
         )
         if verified_snapshot != snapshot or verified_digest != _sha(snapshot_data):
             raise ConcordStorageIntegrityError(
@@ -1090,7 +1132,7 @@ def commit_record_batch(
             next_revision,
             _sha(snapshot_data),
         )
-        current_path = current_snapshot_path(status.root, work)
+        current_path = current_snapshot_path(root, work)
         _publish(current_path, serialize(pointer))
         pointer_published = True
         published_snapshot_revision = next_revision
@@ -1098,7 +1140,7 @@ def commit_record_batch(
         durable.append(str(current_path))
         _fsync_directory_if_supported(current_path.parent)
         verified = load_current_record_graph(
-            status.root, work, standards_library=standards_library
+            root, work, standards_library=standards_library
         )
         if _records_by_identity(verified.graph) != _records_by_identity(graph):
             raise ConcordStorageIntegrityError(

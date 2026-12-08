@@ -105,3 +105,8 @@ def write_lock_path(root: str | Path, work: ModuleWorkRef) -> Path:
 
 def catalog_lock_path(root: str | Path, work: ModuleWorkRef) -> Path:
     return locks_path(root, work) / "catalog.lock"
+
+
+def canonical_guard_path(root: str | Path, work: ModuleWorkRef) -> Path:
+    """Persistent local kernel exclusion object (never unlink as a lock)."""
+    return locks_path(root, work) / "canonical.guard"
