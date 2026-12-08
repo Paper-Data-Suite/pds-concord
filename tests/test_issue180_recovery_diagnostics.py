@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from pds_core.routing_models import ModuleWorkRef
 from test_storage import storage_case as storage_case
 
 import concord.storage_recovery_diagnostics as diagnostics
@@ -208,7 +209,6 @@ def test_historical_damage_not_hidden_by_valid_current_graph(storage_case):
 
 def test_missing_standards_context_is_blocked(tmp_path):
     from issue140_slice2_fixtures import ACTIVITY_ID, SOURCE_CLASS, build_workspace
-    from pds_core.routing_models import ModuleWorkRef
 
     fixture = build_workspace(tmp_path)
     work = ModuleWorkRef(module_id="concord", class_id=SOURCE_CLASS,
@@ -223,3 +223,35 @@ def test_missing_standards_context_is_blocked(tmp_path):
     )
     assert verified.closure_status == "verified"
     assert _inventory(fixture.root) == before
+
+
+def test_empty_unpublished_identity_directory_reported(storage_case):
+    root, activity, _ = storage_case
+    _seed(storage_case)
+    state = state_path(root, activity.work_reference)
+    orphan = state / "records" / "session" / "unpublished-session" / "revisions"
+    orphan.mkdir(parents=True)
+    observed = _inspect(storage_case)
+    assert observed.closure_status == "verified"
+    assert _labels(observed)[orphan.relative_to(state).as_posix()] == (
+        "unpublished_directory"
+    )
+
+
+def test_unsafe_future_link_not_traversed(storage_case):
+    root, activity, _ = storage_case
+    _seed(storage_case)
+    state = state_path(root, activity.work_reference)
+    outside = root.parent / "outside.json"
+    outside.write_bytes(b"synthetic private bytes")
+    link = state / "snapshots" / "2.json"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation unavailable on this host")
+    before = outside.read_bytes()
+    observed = inspect_recovery_state(root, activity.work_reference)
+    assert observed.closure_status == "verified"
+    assert _labels(observed)["snapshots/2.json"] == "unsafe"
+    assert "recovery.unsupported_path" in observed.blockers
+    assert link.is_symlink() and outside.read_bytes() == before

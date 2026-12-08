@@ -41,7 +41,8 @@ EntryKind = Literal[
 ]
 Classification = Literal[
     "committed", "unpublished", "pointer_temp", "lock_unknown",
-    "directory", "derived", "unknown", "unsafe", "unclassified",
+    "directory", "unpublished_directory", "derived", "unknown", "unsafe",
+    "unclassified",
 ]
 ClosureStatus = Literal[
     "verified", "empty", "ambiguous_initial", "invalid", "blocked", "unstable",
@@ -256,7 +257,9 @@ def _committed_closure(
             else:
                 valid = ref == old or ref.record_revision == old.record_revision + 1
             if not valid:
-                raise ConcordStorageIntegrityError("Committed revision gap or rollback.")
+                raise ConcordStorageIntegrityError(
+                    "Committed revision gap or rollback."
+                )
             kind, record_id = identity
             if not _record_identity(kind, record_id):
                 raise ConcordStorageIntegrityError("Unsafe committed record identity.")
@@ -286,6 +289,12 @@ def _classify(
     if entry.kind == "derived":
         return "derived"
     if entry.kind == "directory":
+        if (
+            verified
+            and path.startswith("records/")
+            and not any(item.startswith(path + "/") for item in committed)
+        ):
+            return "unpublished_directory"
         return "directory"
     if path in {".locks/write.lock", ".locks/catalog.lock"}:
         return "lock_unknown"
