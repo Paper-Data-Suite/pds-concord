@@ -54,10 +54,10 @@ def test_persistent_inode_and_nonblocking_nested_conflict(tmp_path):
         with pytest.raises(RecoveryGuardBusy):
             with exclusive_local_guard(path):
                 pytest.fail("Nested acquisition was permitted")
-        assert path.read_bytes() == b""
+        assert path.stat().st_size == 0
     with exclusive_local_guard(path):
         assert _identity(path) == original
-    assert path.is_file()
+    assert path.is_file() and path.read_bytes() == b""
 
 
 def test_exception_releases_guard_without_unlinking(tmp_path):
@@ -113,18 +113,20 @@ def test_actual_writer_conflict_and_forced_death_release(tmp_path):
             marker = json.loads(ready.read_text(encoding="utf-8"))
             with paused_writer(process, marker, "guard-held"):
                 original = _identity(path)
-                before = path.read_bytes()
+                before = path.stat().st_size
                 with pytest.raises(RecoveryGuardBusy):
                     with exclusive_local_guard(path):
                         pytest.fail("Live writer was not excluded")
-                assert _identity(path) == original and path.read_bytes() == before
+                assert _identity(path) == original
+                assert path.stat().st_size == before
         finally:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=30)
     assert process.returncode != 0
     with exclusive_local_guard(path):
-        assert _identity(path) == original and path.read_bytes() == before == b""
+        assert _identity(path) == original and path.stat().st_size == before == 0
+    assert path.read_bytes() == b""
 
 
 def test_missing_parent_does_not_create_directories(tmp_path):
