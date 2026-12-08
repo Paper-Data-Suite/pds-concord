@@ -7,6 +7,7 @@ snapshot or a proof of writer inactivity.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import stat
 from dataclasses import dataclass
@@ -86,7 +87,7 @@ class _Observed:
     digest: str | None = None
 
 
-def _identity(value: stat.stat_result) -> tuple[int, ...]:
+def _identity(value: os.stat_result) -> tuple[int, ...]:
     return (
         value.st_dev, value.st_ino, value.st_mode, value.st_size,
         value.st_mtime_ns, value.st_ctime_ns, value.st_nlink,
@@ -94,7 +95,7 @@ def _identity(value: stat.stat_result) -> tuple[int, ...]:
     )
 
 
-def _unsafe(value: stat.stat_result) -> bool:
+def _unsafe(value: os.stat_result) -> bool:
     # Windows junctions and other reparse points must not be traversed.
     return stat.S_ISLNK(value.st_mode) or bool(
         getattr(value, "st_file_attributes", 0)
