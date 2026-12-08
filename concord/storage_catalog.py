@@ -30,6 +30,7 @@ from concord.storage_errors import (
     ConcordCatalogBuildError,
     ConcordCatalogCompatibilityError,
     ConcordCatalogConflictError,
+    ConcordCatalogError,
     ConcordCatalogIntegrityError,
     ConcordCatalogNotFoundError,
     ConcordCatalogSourceError,
