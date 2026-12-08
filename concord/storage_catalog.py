@@ -14,6 +14,8 @@ from pds_core.routing_models import ModuleWorkRef, module_work_ref_to_dict
 
 from concord.storage import (
     _fsync_directory_if_supported,
+    _require_safe_storage_directories,
+    _validate_canonical_write_history,
     list_record_identities,
     list_record_revisions,
     list_work_snapshots,
@@ -35,7 +37,17 @@ from concord.storage_errors import (
     ConcordStorageNotFoundError,
 )
 from concord.storage_models import CONCORD_CATALOG_SCHEMA_VERSION
-from concord.storage_paths import catalog_lock_path, catalog_path
+from concord.storage_paths import (
+    canonical_guard_path,
+    catalog_lock_path,
+    catalog_path,
+    write_lock_path,
+)
+from concord.storage_recovery_guard import (
+    RecoveryGuardBusy,
+    RecoveryGuardUnavailable,
+    exclusive_local_guard,
+)
 from concord.storage_serialization import canonical_json_bytes
 
 CATALOG_APPLICATION_ID = 0x434F4E43
@@ -106,9 +118,52 @@ def rebuild_catalog(workspace_root: str | Path, work: ModuleWorkRef) -> Path:
             raise ConcordCatalogSourceError(
                 f"catalog path traverses a symlink: {ancestor}"
             )
+    # Use the same work-qualified exclusion object as canonical commits.
+    # Preserve both durable fences; acquiring a kernel lock does not prove
+    # that an interrupted or legacy operation is safe to reconcile.
+    result: Path | None = None
+    try:
+        _require_safe_storage_directories(workspace_root, work)
+        load_work_marker(workspace_root, work)
+        guard = canonical_guard_path(workspace_root, work)
+        guard.parent.mkdir(parents=True, exist_ok=True)
+        with exclusive_local_guard(guard):
+            _require_safe_storage_directories(workspace_root, work)
+            fence = write_lock_path(workspace_root, work)
+            if fence.exists() or fence.is_symlink():
+                raise ConcordCatalogConflictError(
+                    "Canonical write fence is present; catalog rebuild refused."
+                )
+            result = _rebuild_catalog_under_guard(workspace_root, work)
+    except RecoveryGuardBusy as error:
+        raise ConcordCatalogConflictError(
+            "Local canonical guard is unavailable for catalog rebuild."
+        ) from error
+    except RecoveryGuardUnavailable as error:
+        raise ConcordCatalogBuildError(
+            "Catalog rebuild could not establish safe local exclusion."
+        ) from error
+    except ConcordCatalogError:
+        raise
+    except (ConcordStorageError, OSError) as error:
+        message = (
+            "Catalog was installed successfully, but local guard release failed."
+            if result is not None
+            else "catalog rebuild failed before completion."
+        )
+        raise ConcordCatalogBuildError(message) from error
+    if result is None:
+        raise ConcordCatalogBuildError("guarded catalog rebuild produced no result.")
+    return result
+
+
+def _rebuild_catalog_under_guard(
+    workspace_root: str | Path, work: ModuleWorkRef
+) -> Path:
+    """Build a derived catalog while the caller holds canonical exclusion."""
+    target = catalog_path(workspace_root, work)
     target.parent.mkdir(parents=True, exist_ok=True)
     lock = catalog_lock_path(workspace_root, work)
-    lock.parent.mkdir(parents=True, exist_ok=True)
     acquired = False
     installed = False
     temporary: Path | None = None
@@ -137,9 +192,15 @@ def rebuild_catalog(workspace_root: str | Path, work: ModuleWorkRef) -> Path:
             raise ConcordCatalogConflictError(
                 f"catalog lock already exists: {lock}"
             ) from error
+        # A complete future snapshot is not necessarily committed. A rebuild
+        # must not turn orphan history into an apparently authoritative index.
+        current = load_current_snapshot(workspace_root, work)
+        committed, _ = load_work_snapshot(
+            workspace_root, work, current.snapshot_revision
+        )
+        _validate_canonical_write_history(workspace_root, work, committed)
         before = canonical_source_inventory(workspace_root, work)
         source_digest = source_inventory_digest(before)
-        current = load_current_snapshot(workspace_root, work)
         selected: dict[tuple[str, str, int], list[int]] = {}
         digests: dict[tuple[str, str, int], str] = {}
         for snapshot_revision in list_work_snapshots(workspace_root, work):

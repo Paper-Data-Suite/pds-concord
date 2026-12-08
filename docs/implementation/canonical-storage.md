@@ -16,6 +16,7 @@ state/
   snapshots/<snapshot_revision>.json
   current.json
   derived/catalog.sqlite
+  .locks/canonical.guard
   .locks/write.lock
   .locks/catalog.lock
 ```
@@ -36,8 +37,8 @@ Concord creates no workspace or class implicitly. Standards-based or mixed
 graphs, and graphs containing standards-backed Criteria or Scores, require an
 explicit Core `StandardsLibrary` and must pass Core standards validation.
 
-`commit_record_batch` acquires the versioned, work-qualified `write.lock`,
-re-reads expected state, merges candidate identities without deletion, validates
+`commit_record_batch` acquires the persistent, work-qualified local kernel
+guard and then the versioned `write.lock` fence, re-reads expected state, merges candidate identities without deletion, validates
 the complete graph, and then writes in this order:
 
 1. changed record revisions, created exclusively and verified byte-for-byte;
@@ -83,7 +84,10 @@ insufficient.
 ## Catalog nonauthority
 
 `state/derived/catalog.sqlite` is disposable lookup and audit state. A rebuild
-holds only `catalog.lock`, inventories strict canonical sources using sorted
+holds the same local kernel guard as canonical commits, refuses a present
+canonical write fence, then acquires `catalog.lock` and verifies that the
+committed pointer-selected history has no orphan revisions. It inventories
+strict canonical sources using sorted
 POSIX relative path, byte size, and SHA-256 tuples, builds a complete temporary
 database, repeats the inventory, atomically replaces the database only when the
 source is unchanged, and verifies the installed result. Metadata records the
@@ -103,6 +107,15 @@ audit; catalog rows are never patched as repair.
 Storage diagnostics are deterministic and omit record bodies, names, review
 notes, moderation rationale, credentials, and evidence content. Lock inspection
 reports path, size, and byte fingerprint. Lock age alone never proves inactivity.
+The persistent empty `canonical.guard` is an OS exclusion object, not a
+liveness indicator. Its bytes and inode are not removed by ordinary writers.
+This protocol coordinates cooperating Windows and Linux processes on qualified
+local filesystems; it is not a distributed lock or proof that legacy binaries
+or sync/remote writers are inactive. A stale catalog fence blocks rebuilds,
+not canonical commits; recovery must separately establish catalog quiescence.
+Catalog queries and canonical reads remain nonmutating and do not acquire or
+install the guard. A query observes a verified catalog, not an exclusive
+snapshot held against concurrent writers.
 Storage validation accepts the Core standards context required by standards-
 based data and reports `storage.standards_context.required` when it is absent.
 Graph-integrity diagnostics preserve native validation codes, record identity,
