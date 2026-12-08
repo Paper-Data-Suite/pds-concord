@@ -93,3 +93,17 @@ Open questions: durable recovery plan/journal location and compatibility,
 cross-platform exclusion and legacy lock authorization, classification
 of incomplete files and committed-vs-uncommitted history, exact scope
 of diagnostics and UI. No product design has yet been accepted.
+
+## R1-A1 — Windows interpreter identity correction
+
+The first Windows execution stopped at the marker PID assertion before any
+stage completed. A Windows venv redirector may have a different PID from
+the actual Python interpreter. The revised witness records both writer
+PID and parent PID, verifies direct process ancestry, pins a Windows
+process handle with termination/query/synchronization rights, terminates
+the actual writer with exit code 137, waits for it and verifies that code.
+POSIX continues to require the direct child PID and SIGKILL exit -9. A
+bounded child watchdog exits 124 if a harness is abandoned; that code
+cannot constitute a successful witness. No production change or crash
+qualification claim. Preserve the first failed attempt separately; a
+previous unbounded child may still be paused in its disposable workspace.

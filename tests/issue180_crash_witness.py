@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
 from importlib.metadata import version
@@ -122,10 +123,14 @@ def child(root: Path, stage: str, ready: Path) -> None:
         # Marker outside canonical storage, published only after the real
         # operation has returned. The parent is the sole source of the kill.
         temp = ready.with_suffix(".tmp")
-        write_json(temp, {"stage": stage, "pid": os.getpid()})
+        write_json(
+            temp, {"stage": stage, "pid": os.getpid(), "ppid": os.getppid()}
+        )
         temp.replace(ready)
-        threading.Event().wait()
-        raise AssertionError("Crash witness child unexpectedly resumed")
+        # Safety watchdog only. An abandoned run must not leave a permanent
+        # live writer; the parent must observe its own termination exit code.
+        threading.Event().wait(TIMEOUT * 3)
+        os._exit(124)
 
     def history(*args, **kwargs):
         if stage == "lock-held":
@@ -199,6 +204,79 @@ def verify_old_bytes(
             assert after[path] == digest, path
 
 
+@contextmanager
+def paused_writer(process: subprocess.Popen, marker: dict, stage: str):
+    """Hold a verified writer identity and forcibly stop it on scope exit.
+
+    Windows venv python.exe can be a redirector whose PID is not the
+    interpreter PID. Pin the actual interpreter handle before the active
+    conflict probe; terminate that exact process and verify its exit code.
+    """
+    pid = marker["pid"]
+    ppid = marker["ppid"]
+    assert marker["stage"] == stage, marker
+    assert type(pid) is int and pid > 0, marker
+    assert type(ppid) is int and ppid > 0, marker
+    assert process.poll() is None
+    if os.name != "nt":
+        assert pid == process.pid and ppid == os.getpid(), marker
+        try:
+            yield
+        finally:
+            assert process.poll() is None, "Writer exited before forced kill"
+            process.kill()
+            assert process.wait(timeout=TIMEOUT) == -9
+        return
+
+    # Either the subprocess is the writer or it is the venv redirector,
+    # and the writer is its direct child. Do not kill an unrelated PID.
+    assert (
+        (pid == process.pid and ppid == os.getpid())
+        or (pid != process.pid and ppid == process.pid)
+    ), (marker, process.pid, os.getpid())
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (
+        wintypes.DWORD, wintypes.BOOL, wintypes.DWORD
+    )
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    kernel.TerminateProcess.restype = wintypes.BOOL
+    kernel.GetExitCodeProcess.argtypes = (
+        wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)
+    )
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+    # PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    handle = kernel.OpenProcess(0x00101001, False, pid)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        assert kernel.WaitForSingleObject(handle, 0) == 0x102
+        try:
+            yield
+        finally:
+            assert kernel.WaitForSingleObject(handle, 0) == 0x102, (
+                "Writer exited before forced kill"
+            )
+            if not kernel.TerminateProcess(handle, 137):
+                raise ctypes.WinError(ctypes.get_last_error())
+            assert kernel.WaitForSingleObject(handle, TIMEOUT * 1000) == 0
+            exit_code = wintypes.DWORD()
+            if not kernel.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            assert exit_code.value == 137
+    finally:
+        kernel.CloseHandle(handle)
+    process.wait(timeout=TIMEOUT)
+
+
 def run_stage(case: Path, stage: str) -> dict[str, object]:
     case.mkdir()
     root = case / "workspace"
@@ -226,16 +304,16 @@ def run_stage(case: Path, stage: str) -> dict[str, object]:
                 assert time.monotonic() < deadline, f"Boundary timeout: {stage}"
                 time.sleep(0.05)
             marker = json.loads(ready.read_text(encoding="utf-8"))
-            assert marker == {"stage": stage, "pid": process.pid}
-            assert process.poll() is None
-            assert lock.is_file()
-            # Actual second process holds the lock; refusal must not mutate
-            # the paused writer's bytes. No timing-based stale-lock guess.
-            paused = inventory(root)
-            active = retry(root, 1)
-            require_error(active, ConcordStorageConflictError)
-            assert inventory(root) == paused
+            with paused_writer(process, marker, stage):
+                assert lock.is_file()
+                # Refusal must not mutate the live paused writer's bytes.
+                paused = inventory(root)
+                active = retry(root, 1)
+                require_error(active, ConcordStorageConflictError)
+                assert inventory(root) == paused
         finally:
+            # Reap the launcher on a harness failure. The writer's bounded
+            # watchdog is a fallback, not a successful crash witness.
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=TIMEOUT)
@@ -290,6 +368,10 @@ def run_stage(case: Path, stage: str) -> dict[str, object]:
     write_json(case / "diagnostic-after.json", inventory(diagnostic))
     result = {
         "stage": stage,
+        "launcher_pid": process.pid,
+        "writer_pid": marker["pid"],
+        "writer_parent_pid": marker["ppid"],
+        "writer_forced_exit_code": 137 if os.name == "nt" else -9,
         "exit_code": process.returncode,
         "current_revision": revision,
         "original_preserved": True,
