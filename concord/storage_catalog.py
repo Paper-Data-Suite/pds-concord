@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pds_core.routing_models import ModuleWorkRef, module_work_ref_to_dict
+from pds_core.routing_models import ModuleWorkRef
 
 from concord.storage import (
     _fsync_directory_if_supported,
+    _require_no_pending_transaction,
     _require_safe_storage_directories,
     _validate_canonical_write_history,
     list_record_identities,
@@ -34,6 +35,7 @@ from concord.storage_errors import (
     ConcordCatalogIntegrityError,
     ConcordCatalogNotFoundError,
     ConcordCatalogSourceError,
+    ConcordStorageConflictError,
     ConcordStorageError,
     ConcordStorageNotFoundError,
 )
@@ -50,6 +52,7 @@ from concord.storage_recovery_guard import (
     exclusive_local_guard,
 )
 from concord.storage_serialization import canonical_json_bytes
+from concord.storage_transaction import owner_payload
 
 CATALOG_APPLICATION_ID = 0x434F4E43
 
@@ -130,6 +133,7 @@ def rebuild_catalog(workspace_root: str | Path, work: ModuleWorkRef) -> Path:
         guard.parent.mkdir(parents=True, exist_ok=True)
         with exclusive_local_guard(guard):
             _require_safe_storage_directories(workspace_root, work)
+            _require_no_pending_transaction(workspace_root, work)
             fence = write_lock_path(workspace_root, work)
             if fence.exists() or fence.is_symlink():
                 raise ConcordCatalogConflictError(
@@ -139,6 +143,10 @@ def rebuild_catalog(workspace_root: str | Path, work: ModuleWorkRef) -> Path:
     except RecoveryGuardBusy as error:
         raise ConcordCatalogConflictError(
             "Local canonical guard is unavailable for catalog rebuild."
+        ) from error
+    except ConcordStorageConflictError as error:
+        raise ConcordCatalogConflictError(
+            "Unresolved canonical transaction evidence blocks catalog rebuild."
         ) from error
     except RecoveryGuardUnavailable as error:
         raise ConcordCatalogBuildError(
@@ -177,12 +185,7 @@ def _rebuild_catalog_under_guard(
                 acquired = True
                 output.write(
                     canonical_json_bytes(
-                        {
-                            "schema_version": "1",
-                            "record_type": "concord_storage_lock",
-                            "work": module_work_ref_to_dict(work),
-                            "purpose": "catalog_rebuild",
-                        }
+                        owner_payload(work, "catalog_rebuild")
                     )
                 )
                 output.flush()

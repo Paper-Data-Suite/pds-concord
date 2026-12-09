@@ -11,7 +11,7 @@ from typing import Any, Iterable, TypeVar, cast
 
 from pds_core.class_metadata import load_class_metadata_for_class
 from pds_core.routes import module_work_collection_dir
-from pds_core.routing_models import ModuleWorkRef, module_work_ref_to_dict
+from pds_core.routing_models import ModuleWorkRef
 from pds_core.workspace import inspect_workspace_root, resolve_workspace_root
 
 from concord.model_conversion import Record, record_from_dict, record_to_dict
@@ -57,11 +57,13 @@ from concord.storage_paths import (
     snapshot_path,
     snapshots_path,
     state_path,
+    transaction_prepared_path,
+    transaction_publication_path,
     work_marker_path,
     work_root,
     write_lock_path,
 )
-from concord.storage_recovery_guard import exclusive_local_guard
+from concord.storage_recovery_guard import _is_reparse_or_link, exclusive_local_guard
 from concord.storage_serialization import (
     canonical_json_bytes,
     current_from_dict,
@@ -70,6 +72,14 @@ from concord.storage_serialization import (
     serialize,
     snapshot_from_dict,
     strict_json_loads,
+)
+from concord.storage_transaction import (
+    PreparedIntent,
+    owner_payload,
+    owner_token,
+    parse_prepared,
+    prepared_bytes,
+    publication_bytes,
 )
 from concord.validation_diagnostics import ConcordRecordGraphError
 
@@ -747,14 +757,50 @@ def _require_safe_storage_directories(
 
 
 def _lock_bytes(work: ModuleWorkRef, purpose: str) -> bytes:
-    return canonical_json_bytes(
-        {
-            "schema_version": "1",
-            "record_type": "concord_storage_lock",
-            "work": module_work_ref_to_dict(work),
-            "purpose": purpose,
-        }
+    return canonical_json_bytes(owner_payload(work, purpose))
+
+
+def _transaction_evidence_paths(
+    root: str | Path, work: ModuleWorkRef
+) -> tuple[Path, Path]:
+    return (
+        transaction_prepared_path(root, work), transaction_publication_path(root, work)
     )
+
+
+def _path_present(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _require_no_pending_transaction(root: str | Path, work: ModuleWorkRef) -> None:
+    if any(_path_present(path) for path in _transaction_evidence_paths(root, work)):
+        raise ConcordStorageConflictError(
+            "Unresolved transaction evidence requires reviewed reconciliation."
+        )
+
+
+def _initial_namespace_pristine(root: Path, work: ModuleWorkRef) -> bool:
+    # Only infrastructure may pre-exist. Unknown/derived material prevents
+    # a pristine first-creation observation, even if a normal commit is allowed.
+    state = state_path(root, work)
+    for item in state.iterdir():
+        if _is_reparse_or_link(item.lstat()) or not item.is_dir():
+            return False
+        if item.name == ".locks":
+            if {child.name for child in item.iterdir()} != {
+                "canonical.guard", "write.lock"
+            }:
+                return False
+        elif item.name in {"records", "snapshots"}:
+            if any(item.iterdir()):
+                return False
+        else:
+            return False
+    return True
 
 
 def _publish(path: Path, data: bytes) -> None:
@@ -941,7 +987,9 @@ def _commit_record_batch_under_guard(
 ) -> ConcordStorageCommitResult:
     """Internal commit implementation; caller holds the canonical guard."""
     lock = write_lock_path(root, work)
+    prepared_path, publication_path = _transaction_evidence_paths(root, work)
     acquired = False
+    intent_attempted = False
     pointer_published = False
     published_snapshot_revision: int | None = None
     published_snapshot_sha256: str | None = None
@@ -954,10 +1002,12 @@ def _commit_record_batch_under_guard(
         pass
 
     try:
+        _require_no_pending_transaction(root, work)
         try:
             with lock.open("xb") as target:
                 acquired = True
-                target.write(_lock_bytes(work, "canonical_commit"))
+                owner_data = _lock_bytes(work, "canonical_commit")
+                target.write(owner_data)
                 target.flush()
                 os.fsync(target.fileno())
 
@@ -970,6 +1020,7 @@ def _commit_record_batch_under_guard(
             raise ConcordStorageWriteError(
                 f"could not durably acquire Concord write lock {lock}: {error}"
             ) from error
+        token = owner_token(owner_data, work, "canonical_commit")
         marker_exists = work_marker_path(root, work).exists()
         current_exists = current_snapshot_path(root, work).exists()
         if marker_exists != current_exists:
@@ -1051,7 +1102,28 @@ def _commit_record_batch_under_guard(
                 work, current.snapshot_revision, current.snapshot_sha256, (), True
             )
             raise _CommitComplete
-        state_path(root, work).mkdir(parents=True, exist_ok=True)
+        state = state_path(root, work)
+        planned = [
+            record_revision_path(root, work, *identity, revision)
+            for identity, _, revision in changed
+        ]
+        planned.append(snapshot_path(root, work, current_revision + 1))
+        if not marker_exists:
+            planned.append(work_marker_path(root, work))
+        intent = PreparedIntent(
+            current_revision,
+            loaded.snapshot_sha256 if current_revision else None,
+            _sha(read_canonical_bytes(current_snapshot_path(root, work)))
+            if current_revision else None,
+            not current_revision and _initial_namespace_pristine(root, work),
+            tuple(sorted(path.relative_to(state).as_posix() for path in planned)),
+        )
+        prepared = prepared_bytes(work, token, intent)
+        if parse_prepared(prepared, work, token) != intent:
+            raise ConcordStorageIntegrityError("Transaction intent did not round-trip.")
+        intent_attempted = True
+        _write_exclusive(prepared_path, prepared)
+        state.mkdir(parents=True, exist_ok=True)
         if not marker_exists:
             marker = ConcordWorkMarker(
                 CONCORD_STORAGE_SCHEMA_VERSION,
@@ -1133,6 +1205,12 @@ def _commit_record_batch_under_guard(
             _sha(snapshot_data),
         )
         current_path = current_snapshot_path(root, work)
+        _write_exclusive(
+            publication_path,
+            publication_bytes(
+                work, token, prepared, next_revision, _sha(snapshot_data)
+            ),
+        )
         _publish(current_path, serialize(pointer))
         pointer_published = True
         published_snapshot_revision = next_revision
@@ -1154,18 +1232,49 @@ def _commit_record_batch_under_guard(
     except Exception as error:
         operation_error = error
 
+    retained_evidence: list[str] = []
+    cleanup_path = lock
     if acquired:
         try:
-            lock.unlink()
-            _fsync_directory_if_supported(lock.parent)
+            if intent_attempted and operation_error is not None and (
+                durable
+                or isinstance(operation_error, ConcordStoragePartialSuccessError)
+                or _path_present(prepared_path)
+                or _path_present(publication_path)
+            ):
+                # Uncertain controlled failure also retains evidence and fence.
+                retained_evidence = [
+                    str(path) for path in (prepared_path, publication_path, lock)
+                    if _path_present(path)
+                ]
+            else:
+                if intent_attempted and operation_error is None:
+                    # Remove prepared first: interruption during finalization
+                    # must not imply prepublication initial creation.
+                    for cleanup_path in (prepared_path, publication_path):
+                        cleanup_path.unlink()
+                        _fsync_directory_if_supported(cleanup_path.parent)
+                cleanup_path = lock
+                lock.unlink()
+                _fsync_directory_if_supported(lock.parent)
         except OSError as error:
             lock_cleanup_error = error
+            # Report every surviving or unobservable phase/fence path, not
+            # only the path whose cleanup raised. Do not attempt further
+            # removals once finalization has become uncertain.
+            for path in (prepared_path, publication_path, lock):
+                try:
+                    remains = _path_present(path)
+                except OSError:
+                    remains = True
+                if remains:
+                    retained_evidence.append(str(path))
 
-    reported_paths = list(durable)
+    reported_paths = [*durable, *retained_evidence]
     if isinstance(operation_error, ConcordStoragePartialSuccessError):
         reported_paths.extend(operation_error.durable_paths)
     if lock_cleanup_error is not None:
-        reported_paths.append(str(lock))
+        reported_paths.append(str(cleanup_path))
     unique_paths = tuple(dict.fromkeys(reported_paths))
 
     if operation_error is not None:
@@ -1181,6 +1290,7 @@ def _commit_record_batch_under_guard(
             message = (
                 str(operation_error)
                 if isinstance(operation_error, ConcordStoragePartialSuccessError)
+                or not durable
                 else "commit stopped after canonical files may have become durable; "
                 "current pointer was not advanced."
             )
@@ -1195,7 +1305,8 @@ def _commit_record_batch_under_guard(
 
     if lock_cleanup_error is not None:
         raise ConcordStoragePartialSuccessError(
-            "storage operation succeeded, but write.lock could not be removed.",
+            "storage operation succeeded, but transaction evidence or write.lock "
+            "could not be removed.",
             durable_paths=unique_paths,
             pointer_published=pointer_published,
             snapshot_revision=published_snapshot_revision,

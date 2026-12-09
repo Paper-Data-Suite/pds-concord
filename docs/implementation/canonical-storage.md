@@ -19,6 +19,8 @@ state/
   .locks/canonical.guard
   .locks/write.lock
   .locks/catalog.lock
+  .locks/transaction.prepared.json       (in-flight commit only)
+  .locks/transaction.publication.json    (publication attempted)
 ```
 
 Storage schema version, native-record contract version, and catalog schema
@@ -69,6 +71,19 @@ publication, final-verification failures explicitly report that canonical state
 is already committed, including its snapshot revision and digest. Failure to
 remove `write.lock` or `catalog.lock` is surfaced rather than suppressed,
 including on exact no-op replay.
+
+Version-2 owner fences bind work, purpose, protocol, token, host, PID, and
+creation time; these are diagnostic metadata, not liveness or authentication.
+After validation, before any canonical writes, a prepared intent binds the
+base pointer and snapshot, planned relative paths and pristine-initial
+observation. Before pointer publication, an exclusive publication-attempt
+record binds the prepared bytes and target snapshot. Both are synchronized
+using existing storage primitives. Success removes prepared evidence first,
+then publication evidence, then the fence. An uncertain error after preparation
+retains the phase evidence and fence. Pending phase records block writers and
+catalog rebuilds even if the fence is missing. Initial prepublication evidence
+is not proof sufficient for recovery; the absence of a current pointer after
+publication was attempted remains ambiguous. No recovery mutation API yet.
 
 ## Strict reads and reconstruction
 

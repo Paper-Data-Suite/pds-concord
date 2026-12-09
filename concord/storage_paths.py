@@ -110,3 +110,11 @@ def catalog_lock_path(root: str | Path, work: ModuleWorkRef) -> Path:
 def canonical_guard_path(root: str | Path, work: ModuleWorkRef) -> Path:
     """Persistent local kernel exclusion object (never unlink as a lock)."""
     return locks_path(root, work) / "canonical.guard"
+
+
+def transaction_prepared_path(root: str | Path, work: ModuleWorkRef) -> Path:
+    return locks_path(root, work) / "transaction.prepared.json"
+
+
+def transaction_publication_path(root: str | Path, work: ModuleWorkRef) -> Path:
+    return locks_path(root, work) / "transaction.publication.json"

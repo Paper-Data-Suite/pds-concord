@@ -36,6 +36,7 @@ from concord.storage_serialization import (
     snapshot_from_dict,
     strict_json_loads,
 )
+from concord.storage_transaction import owner_token, parse_prepared, parse_publication
 
 EntryKind = Literal[
     "directory", "file", "guard", "derived", "unknown", "unsafe",
@@ -43,7 +44,7 @@ EntryKind = Literal[
 Classification = Literal[
     "committed", "unpublished", "pointer_temp", "lock_unknown",
     "directory", "unpublished_directory", "guard", "derived", "unknown", "unsafe",
-    "unclassified",
+    "unclassified", "transaction_evidence",
 ]
 ClosureStatus = Literal[
     "verified", "empty", "ambiguous_initial", "invalid", "blocked", "unstable",
@@ -69,6 +70,8 @@ class RecoveryObservation:
     current_snapshot_sha256: str | None
     entries: tuple[RecoveryEntry, ...]
     blockers: tuple[str, ...]
+    transaction_phase: str = "none"
+    initial_prepublication_evidence: bool = False
 
     @property
     def committed_paths(self) -> tuple[str, ...]:
@@ -144,7 +147,10 @@ def _expected(parts: tuple[str, ...]) -> EntryKind:
     if parts[0] == ".locks" and len(parts) == 2:
         if parts[1] == "canonical.guard":
             return "guard"
-        return "file" if parts[1] in {"write.lock", "catalog.lock"} else "unknown"
+        return "file" if parts[1] in {
+            "write.lock", "catalog.lock", "transaction.prepared.json",
+            "transaction.publication.json",
+        } else "unknown"
     if parts[0] == "records":
         if len(parts) == 2:
             try:
@@ -313,6 +319,10 @@ def _classify(
         return "directory"
     if path in {".locks/write.lock", ".locks/catalog.lock"}:
         return "lock_unknown"
+    if path in {
+        ".locks/transaction.prepared.json", ".locks/transaction.publication.json"
+    }:
+        return "transaction_evidence"
     if path in committed and verified:
         return "committed"
     if verified and _POINTER_TEMP.fullmatch(path):
@@ -320,6 +330,54 @@ def _classify(
     if verified and path.startswith(("records/", "snapshots/")):
         return "unpublished"
     return "unclassified"
+
+
+def _transaction_observation(
+    state: Path, work: ModuleWorkRef, entries: dict[str, _Observed]
+) -> tuple[str, bool]:
+    fence = ".locks/write.lock"
+    prepared = ".locks/transaction.prepared.json"
+    publication = ".locks/transaction.publication.json"
+    if not any(path in entries for path in (fence, prepared, publication)):
+        return "none", False
+    try:
+        token = owner_token(
+            _checked_bytes(state, entries, fence), work, "canonical_commit"
+        )
+        if prepared not in entries:
+            return ("unknown" if publication in entries else "owner_only"), False
+        raw = _checked_bytes(state, entries, prepared)
+        intent = parse_prepared(raw, work, token)
+        if publication in entries:
+            parse_publication(
+                _checked_bytes(state, entries, publication), work, token, raw
+            )
+            return "publication_attempted", False
+        # Evidence only, not authorization. Require pristine initial base
+        # and the exact planned namespace; never infer that missing pointer
+        # after any attempted publication means never committed.
+        permitted = {
+            ".", ".locks", ".locks/canonical.guard", fence, prepared,
+            "records", "snapshots",
+        }
+        for planned in intent.paths:
+            permitted.add(planned)
+            parent = Path(planned).parent
+            while parent != Path("."):
+                permitted.add(parent.as_posix())
+                parent = parent.parent
+        initial = (
+            intent.base_revision == 0
+            and intent.initial_pristine
+            and "current.json" not in entries
+            and set(entries) <= permitted
+            and all(item.kind not in {"unknown", "unsafe"} for item in entries.values())
+            and ".locks/canonical.guard" in entries
+            and entries[".locks/canonical.guard"].kind == "guard"
+        )
+        return "prepared", initial
+    except (ConcordStorageError, ValueError, OSError):
+        return "unknown", False
 
 
 def inspect_recovery_state(
@@ -341,6 +399,8 @@ def inspect_recovery_state(
     revision: int | None = None
     digest: str | None = None
     stable = False
+    phase = "none"
+    initial_evidence = False
     try:
         state = work_root(workspace_root, work) / "state"
         before = _inventory(state)
@@ -369,6 +429,7 @@ def inspect_recovery_state(
                     blockers.add("recovery.committed_validation_failed")
             except (ConcordStorageError, ValueError, OSError):
                 blockers.add("recovery.committed_invalid")
+        phase, initial_evidence = _transaction_observation(state, work, before)
         stable = before == _inventory(state)
         if not stable:
             status = "unstable"
@@ -377,6 +438,14 @@ def inspect_recovery_state(
         status = "blocked"
         blockers.add("recovery.inventory_unavailable")
 
+    if not stable:
+        phase = "unknown"
+        initial_evidence = False
+    if phase not in {"none", "owner_only"}:
+        blockers.add("recovery.transaction_requires_review")
+    if initial_evidence:
+        blockers.discard("recovery.initial_intent_unproven")
+        blockers.add("recovery.initial_intent_requires_exclusive_review")
     verified = status == "verified" and stable
     if not verified:
         revision = None
@@ -394,5 +463,6 @@ def inspect_recovery_state(
         if entry.classification == "lock_unknown":
             blockers.add("recovery.lock_owner_unknown")
     return RecoveryObservation(
-        work, status, stable, revision, digest, entries, tuple(sorted(blockers))
+        work, status, stable, revision, digest, entries, tuple(sorted(blockers)),
+        phase, initial_evidence,
     )

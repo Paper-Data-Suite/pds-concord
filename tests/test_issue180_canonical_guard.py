@@ -15,7 +15,6 @@ from test_storage import storage_case as storage_case
 from concord.storage import commit_record_batch, load_current_record_graph
 from concord.storage_errors import (
     ConcordStorageConflictError,
-    ConcordStorageIntegrityError,
 )
 from concord.storage_paths import canonical_guard_path, write_lock_path
 from concord.storage_recovery_diagnostics import inspect_recovery_state
@@ -211,23 +210,17 @@ def test_actual_canonical_writer_competition_and_crash(storage_case, tmp_path, s
     assert len(unpublished) == (2 if revision == 1 else 0)
 
     # Only the synthetic known-dead child is involved; never repair user data.
-    # Keep the original witness intact: use a separate copy for this baseline
-    # contrast between lock-only and orphan-history refusals.
+    # Keep the original witness intact and test the pending-intent gate on a copy.
     import shutil
 
     copy = tmp_path / "diagnostic-copy"
     shutil.copytree(root, copy)
     write_lock_path(copy, work).unlink()
-    if revision == 1:
-        with pytest.raises(ConcordStorageIntegrityError):
-            commit_record_batch(
-                copy, work, (replace(session, notes="Retry"),),
-                expected_snapshot_revision=revision,
-            )
-    else:
-        result = commit_record_batch(
+    # Durable phase evidence must prevent bypass even if the old
+    # compatibility fence is manually removed in this synthetic copy.
+    with pytest.raises(ConcordStorageConflictError, match="transaction evidence"):
+        commit_record_batch(
             copy, work, (replace(session, notes="Retry"),),
             expected_snapshot_revision=revision,
         )
-        assert result.snapshot_revision == 3
     assert _bytes(root) == before

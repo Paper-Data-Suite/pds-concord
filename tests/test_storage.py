@@ -366,15 +366,18 @@ def test_failed_file_fsync_removes_partial_file(
 ) -> None:
     root, activity, session = storage_case
     marker = storage_module.work_marker_path(root, activity.work_reference)
-    file_syncs = 0
+    original_write = storage_module._write_exclusive
 
     def fail_fsync(_descriptor: int) -> None:
-        nonlocal file_syncs
-        file_syncs += 1
-        if file_syncs == 2:
-            raise OSError("synthetic file fsync failure")
+        raise OSError("synthetic file fsync failure")
 
-    monkeypatch.setattr(storage_module.os, "fsync", fail_fsync)
+    def selective_write(path: Path, data: bytes) -> None:
+        with monkeypatch.context() as fault:
+            if path == marker:
+                fault.setattr(storage_module.os, "fsync", fail_fsync)
+            original_write(path, data)
+
+    monkeypatch.setattr(storage_module, "_write_exclusive", selective_write)
     monkeypatch.setattr(
         storage_module, "_fsync_directory_if_supported", lambda _path: None
     )
@@ -390,20 +393,23 @@ def test_failed_partial_file_cleanup_is_reported(
     root, activity, session = storage_case
     marker = storage_module.work_marker_path(root, activity.work_reference)
     original_unlink = Path.unlink
-    file_syncs = 0
+    original_write = storage_module._write_exclusive
 
     def fail_fsync(_descriptor: int) -> None:
-        nonlocal file_syncs
-        file_syncs += 1
-        if file_syncs == 2:
-            raise OSError("synthetic file fsync failure")
+        raise OSError("synthetic file fsync failure")
+
+    def selective_write(path: Path, data: bytes) -> None:
+        with monkeypatch.context() as fault:
+            if path == marker:
+                fault.setattr(storage_module.os, "fsync", fail_fsync)
+            original_write(path, data)
 
     def selective_unlink(path: Path, *args: object, **kwargs: object) -> None:
         if path == marker:
             raise OSError("synthetic partial cleanup failure")
         original_unlink(path, *args, **kwargs)
 
-    monkeypatch.setattr(storage_module.os, "fsync", fail_fsync)
+    monkeypatch.setattr(storage_module, "_write_exclusive", selective_write)
     monkeypatch.setattr(
         storage_module, "_fsync_directory_if_supported", lambda _path: None
     )
