@@ -1,6 +1,6 @@
-"""Local cooperating-process exclusion prototype (#180 R1-D1).
+"""Local cooperating-process exclusion (#180 R1-D).
 
-Not yet connected to storage commits, recovery, or catalog operations.
+Used by canonical commits, catalog rebuilds and recovery admission.
 A free guard never proves that an older/noncooperating writer is absent.
 The guard file is a persistent inode, not a stale-lock indicator.
 """
@@ -82,13 +82,14 @@ def _try_lock(descriptor: int) -> None:
 
 
 @contextmanager
-def exclusive_local_guard(path: Path) -> Iterator[None]:
+def exclusive_local_guard(path: Path, *, create: bool = True) -> Iterator[None]:
     """Hold one nonblocking exclusive guard handle until scope exit.
 
     The caller must supply an absolute, work-scoped path on a supported
     local filesystem, under an existing directory in exclusive workspace
     custody. No parent creation, truncation, replacement or unlink.
-    Only cooperating processes respect this protocol. This prototype
+    With create=False, require an existing guard and never install one.
+    Only cooperating processes respect this protocol. This implementation
     does not certify filesystem suitability or resist hostile concurrent
     replacement of the guard namespace; integration must establish those
     preconditions and handle existing legacy fences separately.
@@ -102,11 +103,12 @@ def exclusive_local_guard(path: Path) -> Iterator[None]:
             try:
                 existing = path.lstat()
             except FileNotFoundError:
-                pass
+                if not create:
+                    raise RecoveryGuardUnavailable("Existing guard required.")
             else:
                 _check_file(existing)
             flags = (
-                os.O_CREAT
+                (os.O_CREAT if create else 0)
                 | os.O_RDWR
                 | getattr(os, "O_BINARY", 0)
                 | getattr(os, "O_NOFOLLOW", 0)

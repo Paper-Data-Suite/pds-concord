@@ -777,6 +777,13 @@ def _path_present(path: Path) -> bool:
 
 
 def _require_no_pending_transaction(root: str | Path, work: ModuleWorkRef) -> None:
+    # E2 deliberately blocks on ANY recovery namespace, even empty,
+    # malformed or only partially created. Completion interpretation
+    # belongs to the qualified recovery executor, not ordinary writers.
+    if _path_present(work_root(root, work) / "state" / "recovery"):
+        raise ConcordStorageConflictError(
+            "Pending recovery journal requires reviewed reconciliation."
+        )
     if any(_path_present(path) for path in _transaction_evidence_paths(root, work)):
         raise ConcordStorageConflictError(
             "Unresolved transaction evidence requires reviewed reconciliation."

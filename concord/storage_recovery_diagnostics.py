@@ -457,6 +457,8 @@ def inspect_recovery_state(
         )
         for path, item in sorted(before.items())
     )
+    if "recovery" in before:
+        blockers.add("recovery.journal_pending")
     for entry in entries:
         if entry.classification in {"unknown", "unsafe"}:
             blockers.add("recovery.unsupported_path")
