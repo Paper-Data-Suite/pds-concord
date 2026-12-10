@@ -20,7 +20,9 @@ from concord.storage_paths import work_root
 from concord.storage_recovery_diagnostics import (
     RecoveryObservation,
     _checked_bytes,
+    _inspect_recovery_state,
     _inventory,
+    _inventory_without_recovery,
     inspect_recovery_state,
 )
 from concord.storage_serialization import canonical_json_bytes, strict_json_loads
@@ -111,11 +113,17 @@ def _construct(
     workspace_root: str | Path,
     work: ModuleWorkRef,
     standards_library: object | None,
+    *,
+    admitted: bool = False,
 ) -> RecoveryPlan:
     state = work_root(workspace_root, work) / "state"
-    before = _inventory(state)
-    observation: RecoveryObservation = inspect_recovery_state(
-        workspace_root, work, standards_library=standards_library
+    inventory = _inventory_without_recovery if admitted else _inventory
+    before = inventory(state)
+    observation: RecoveryObservation = (
+        _inspect_recovery_state(workspace_root, work, standards_library, inventory)
+        if admitted else inspect_recovery_state(
+            workspace_root, work, standards_library=standards_library
+        )
     )
     _require(observation.stable_observation, "recovery.plan.unstable")
     _require(
@@ -253,7 +261,7 @@ def _construct(
             (label.byte_size, label.sha256) == (item.size, item.digest),
             "recovery.plan.inventory_changed",
         )
-    _require(before == _inventory(state), "recovery.plan.inventory_changed")
+    _require(before == inventory(state), "recovery.plan.inventory_changed")
     return RecoveryPlan(
         work, hashlib.sha256(str(state).encode("utf-8")).hexdigest(), token,
         mode, observation.current_revision, observation.current_snapshot_sha256,

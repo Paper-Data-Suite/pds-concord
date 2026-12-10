@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -380,18 +381,30 @@ def _transaction_observation(
         return "unknown", False
 
 
+def _inventory_without_recovery(state: Path) -> dict[str, _Observed]:
+    """Internal view only after independently validating the admitted journal."""
+    entries = _inventory(state)
+    entries.pop("recovery", None)
+    return entries
+
+
 def inspect_recovery_state(
     workspace_root: str | Path,
     work: ModuleWorkRef,
     *,
     standards_library: object | None = None,
 ) -> RecoveryObservation:
-    """Classify observed canonical bytes without creating or repairing anything.
+    """Read-only observation; never omit the pending recovery namespace."""
+    return _inspect_recovery_state(workspace_root, work, standards_library, _inventory)
 
-    The double inventory detects observed change, not every possible race.
-    Derived contents are opaque; no liveness inference or repair authorization.
-    A later recovery must revalidate under a common exclusive writer guard.
-    """
+
+def _inspect_recovery_state(
+    workspace_root: str | Path,
+    work: ModuleWorkRef,
+    standards_library: object | None,
+    inventory: Callable[[Path], dict[str, _Observed]],
+) -> RecoveryObservation:
+    """Double inventory detects observed change, not all possible races."""
     blockers: set[str] = set()
     before: dict[str, _Observed] = {}
     committed: set[str] = set()
@@ -403,7 +416,7 @@ def inspect_recovery_state(
     initial_evidence = False
     try:
         state = work_root(workspace_root, work) / "state"
-        before = _inventory(state)
+        before = inventory(state)
         if "current.json" not in before:
             # A missing pointer never proves that prior data was uncommitted.
             evidence = set(before) - {".", "records", "snapshots", ".locks"}
@@ -430,7 +443,7 @@ def inspect_recovery_state(
             except (ConcordStorageError, ValueError, OSError):
                 blockers.add("recovery.committed_invalid")
         phase, initial_evidence = _transaction_observation(state, work, before)
-        stable = before == _inventory(state)
+        stable = before == inventory(state)
         if not stable:
             status = "unstable"
             blockers.add("recovery.observation_changed")
