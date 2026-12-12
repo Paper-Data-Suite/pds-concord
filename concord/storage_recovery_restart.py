@@ -80,7 +80,7 @@ def _expected_journal(
         if action.destination is not None:
             assert action.byte_size is not None and action.sha256 is not None
             name = PurePosixPath(action.destination).relative_to(
-                "recovery", token
+                PurePosixPath("recovery") / token
             ).as_posix()
             copies[name] = (action.byte_size, action.sha256)
             preserved.append({
@@ -219,6 +219,13 @@ def _assess(
         )
         extra.clear()
     _require(not extra, "recovery.restart.unexpected_canonical_path")
+    _require(
+        "." in entries and ".locks/canonical.guard" in entries
+        and before.get(".locks/canonical.guard") is not None
+        and before[".locks/canonical.guard"].kind == "guard"
+        and all(item.kind not in {"unknown", "unsafe"} for item in before.values()),
+        "recovery.restart.unsafe_canonical_namespace",
+    )
     removed: list[bool] = []
     fences: list[bool] = []
     results = []
@@ -246,7 +253,7 @@ def _assess(
         copy_present = False
         if action.destination is not None:
             name = PurePosixPath(action.destination).relative_to(
-                "recovery", plan.transaction_token
+                PurePosixPath("recovery") / plan.transaction_token
             ).as_posix()
             copy_present = name in journal
             _require(
