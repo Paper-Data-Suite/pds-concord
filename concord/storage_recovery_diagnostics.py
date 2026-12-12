@@ -40,12 +40,12 @@ from concord.storage_serialization import (
 from concord.storage_transaction import owner_token, parse_prepared, parse_publication
 
 EntryKind = Literal[
-    "directory", "file", "guard", "derived", "unknown", "unsafe",
+    "directory", "file", "guard", "derived", "archive", "unknown", "unsafe",
 ]
 Classification = Literal[
     "committed", "unpublished", "pointer_temp", "lock_unknown",
     "directory", "unpublished_directory", "guard", "derived", "unknown", "unsafe",
-    "unclassified", "transaction_evidence",
+    "unclassified", "transaction_evidence", "recovery_archive",
 ]
 ClosureStatus = Literal[
     "verified", "empty", "ambiguous_initial", "invalid", "blocked", "unstable",
@@ -140,6 +140,8 @@ def _expected(parts: tuple[str, ...]) -> EntryKind:
             return "directory"
         if name == "derived":
             return "derived"
+        if name == "recovery-history":
+            return "archive"
         if name in {"work.json", "current.json"} or _POINTER_TEMP.fullmatch(name):
             return "file"
         return "unknown"
@@ -183,7 +185,9 @@ def _inventory(state: Path) -> dict[str, _Observed]:
         expected = _expected(parts)
         if _unsafe(value):
             entries[key] = _Observed("unsafe", identity)
-        elif expected in {"directory", "derived"} and stat.S_ISDIR(value.st_mode):
+        elif expected in {"directory", "derived", "archive"} and stat.S_ISDIR(
+            value.st_mode
+        ):
             entries[key] = _Observed(expected, identity)
             if expected == "directory":
                 for child in sorted(path.iterdir(), key=lambda item: item.name):
@@ -308,6 +312,8 @@ def _classify(
         return "unknown"
     if entry.kind == "derived":
         return "derived"
+    if entry.kind == "archive":
+        return "recovery_archive"
     if entry.kind == "guard":
         return "guard"
     if entry.kind == "directory":

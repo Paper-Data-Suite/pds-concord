@@ -21,6 +21,8 @@ state/
   .locks/catalog.lock
   .locks/transaction.prepared.json       (in-flight commit only)
   .locks/transaction.publication.json    (publication attempted)
+  recovery/<transaction-token>/         (active, blocks writes)
+  recovery-history/<transaction-token>/  (retained completed evidence)
 ```
 
 Storage schema version, native-record contract version, and catalog schema
@@ -161,3 +163,22 @@ Later Activity, Session, Group, Artifact, Review, Moderation, Scoring, routing,
 and publication issues must use these APIs. This implementation does not create
 teacher workflows, PDS2 routes, scans, rendered Artifacts, publication records
 or manifests, Meridian adapters, Grades, standards aggregation, or reports.
+
+## Reviewed recovery finalization
+
+The active recovery namespace is an independent write gate, including during
+partial finalization. Fresh finalization revalidates the admission, start and
+preservation receipt, every preserved file, and full committed closure before
+persisting completion.json. The receipt records the approved action scope and
+verified closure, not permission to bypass the active namespace. Only exact
+reviewed phase/fence files are removed, prepared first, publication next, write
+fence last. Revalidate canonical history again and persist finalization.json.
+Under the same existing kernel guard, atomically rename the entire active
+namespace without replacement into recovery-history/<transaction-token>/.
+The original token child and all evidence stay intact. Archival location is
+the gate-release boundary; never clear it by deleting a recovery directory.
+Linux uses renameat2(RENAME_NOREPLACE); Windows uses non-replacing rename.
+No cross-device fallback. Directory synchronization is platform-limited.
+Completed history is opaque to canonical inventory (never read as academic
+records); archive retention, backup/discovery review and interrupted replay
+remain separate qualification. No automatic disposal or legacy repair.

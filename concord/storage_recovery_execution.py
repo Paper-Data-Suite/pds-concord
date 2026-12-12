@@ -151,11 +151,14 @@ def _revalidate_admitted(
 def _verify_reconciled(
     workspace_root: str | Path, state: Path, plan: RecoveryPlan,
     standards_library: object | None,
+    *,
+    finalized: bool = False,
 ) -> None:
     after = _inventory_without_recovery(state)
     removed = {
         a.source for a in plan.actions
         if a.kind in {"preserve_file", "remove_empty_directory"}
+        or (finalized and a.kind == "finalize_fence")
     }
     retained = {
         e.relative_path: e for e in plan.entries if e.relative_path not in removed
