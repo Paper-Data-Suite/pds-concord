@@ -109,9 +109,16 @@ def _check_action_scope(plan: RecoveryPlan) -> None:
     fences = tuple(a.source for a in plan.actions if a.kind == "finalize_fence")
     _require(
         fences == tuple(name for name in _FENCES if name in entries)
-        and _FENCES[0] in fences and _FENCES[-1] in fences,
+        and _FENCES[-1] in fences,
         "recovery.finalize.fence_scope",
     )
+    if plan.mode == "owner_only":
+        _require(
+            fences == (_FENCES[-1],) and len(plan.actions) == 1,
+            "recovery.finalize.owner_only_scope",
+        )
+    else:
+        _require(_FENCES[0] in fences, "recovery.finalize.prepared_required")
     prefix = f"recovery/{plan.transaction_token}/preserved/"
     for action in plan.actions:
         path = PurePosixPath(action.source)

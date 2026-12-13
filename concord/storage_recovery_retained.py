@@ -158,7 +158,10 @@ def _decode(
     p = _obj(value["plan"])
     mode = _str(p["mode"])
     _require(
-        mode in {"initial_prepublication", "preserve_base", "preserve_published"},
+        mode in {
+            "initial_prepublication", "preserve_base", "preserve_published",
+            "owner_only",
+        },
         "recovery.retained.mode",
     )
     plan = RecoveryPlan(
@@ -174,8 +177,8 @@ def _decode(
         "recovery.retained.binding",
     )
     _require(
-        (mode == "initial_prepublication" and plan.current_revision is None
-         and plan.current_snapshot_sha256 is None)
+        (mode in {"initial_prepublication", "owner_only"}
+         and plan.current_revision is None and plan.current_snapshot_sha256 is None)
         or (mode != "initial_prepublication" and plan.current_revision is not None
             and plan.current_revision > 0 and plan.current_snapshot_sha256 is not None),
         "recovery.retained.revision",

@@ -28,7 +28,9 @@ from concord.storage_recovery_diagnostics import (
 from concord.storage_serialization import canonical_json_bytes, strict_json_loads
 from concord.storage_transaction import owner_token, parse_prepared, parse_publication
 
-PlanMode = Literal["initial_prepublication", "preserve_base", "preserve_published"]
+PlanMode = Literal[
+    "initial_prepublication", "preserve_base", "preserve_published", "owner_only",
+]
 ActionKind = Literal["preserve_file", "remove_empty_directory", "finalize_fence"]
 
 _FENCE = ".locks/write.lock"
@@ -140,7 +142,9 @@ def _construct(
         "recovery.plan.guard_unavailable",
     )
     _require(
-        observation.transaction_phase in {"prepared", "publication_attempted"},
+        observation.transaction_phase in {
+            "prepared", "publication_attempted", "owner_only",
+        },
         "recovery.plan.transaction_unproven",
     )
     owner = _checked_bytes(state, before, _FENCE)
@@ -149,65 +153,86 @@ def _construct(
         strict_json_loads(owner)["host"] == socket.gethostname(),
         "recovery.plan.foreign_owner",
     )
-    raw = _checked_bytes(state, before, _PREPARED)
-    intent = parse_prepared(raw, work, token)
-    target_digest = (
-        parse_publication(
-            _checked_bytes(state, before, _PUBLICATION), work, token, raw
-        )
-        if _PUBLICATION in before else None
-    )
     committed = set(observation.committed_paths)
-    intended = set(intent.paths)
     files: set[str]
     mode: PlanMode
-    if observation.initial_prepublication_evidence:
+    intended: set[str]
+    if observation.transaction_phase == "owner_only":
+        # No ownership of orphan bytes is implied by owner metadata.
+        # Only the reviewed owner fence may be preserved and cleared.
         _require(
-            observation.closure_status == "ambiguous_initial"
-            and intent.base_revision == 0
-            and target_digest is None,
-            "recovery.plan.initial_unproven",
+            _PREPARED not in before and _PUBLICATION not in before,
+            "recovery.plan.owner_only_phase",
         )
-        mode = "initial_prepublication"
-        files = intended & before.keys()
-    else:
-        _require(
-            observation.closure_status == "verified",
-            "recovery.plan.committed_closure_unverified",
-        )
-        if observation.current_revision == intent.base_revision:
+        if observation.closure_status != "verified":
             _require(
-                intent.base_revision > 0
-                and observation.current_snapshot_sha256 == intent.base_snapshot_sha256
-                and before["current.json"].digest == intent.base_pointer_sha256
-                and not (intended & committed),
-                "recovery.plan.base_mismatch",
+                observation.closure_status == "ambiguous_initial"
+                and set(before) <= {
+                    ".", ".locks", _GUARD, _FENCE, "records", "snapshots",
+                },
+                "recovery.plan.owner_only_empty_unproven",
             )
-            mode = "preserve_base"
+        mode = "owner_only"
+        intended = set()
+        files = set()
+    else:
+        raw = _checked_bytes(state, before, _PREPARED)
+        intent = parse_prepared(raw, work, token)
+        target_digest = (
+            parse_publication(
+                _checked_bytes(state, before, _PUBLICATION), work, token, raw
+            )
+            if _PUBLICATION in before else None
+        )
+        intended = set(intent.paths)
+        if observation.initial_prepublication_evidence:
+            _require(
+                observation.closure_status == "ambiguous_initial"
+                and intent.base_revision == 0
+                and target_digest is None,
+                "recovery.plan.initial_unproven",
+            )
+            mode = "initial_prepublication"
             files = intended & before.keys()
-            if target_digest is not None:
-                target = f"snapshots/{intent.base_revision + 1}.json"
-                _require(
-                    target in before and before[target].digest == target_digest,
-                    "recovery.plan.target_mismatch",
-                )
         else:
             _require(
-                observation.current_revision == intent.base_revision + 1
-                and target_digest is not None
-                and observation.current_snapshot_sha256 == target_digest
-                and intended <= committed,
-                "recovery.plan.publication_mismatch",
+                observation.closure_status == "verified",
+                "recovery.plan.committed_closure_unverified",
             )
-            if intent.base_revision:
-                base = f"snapshots/{intent.base_revision}.json"
+            if observation.current_revision == intent.base_revision:
                 _require(
-                    base in committed
-                    and before[base].digest == intent.base_snapshot_sha256,
+                    intent.base_revision > 0
+                    and observation.current_snapshot_sha256
+                    == intent.base_snapshot_sha256
+                    and before["current.json"].digest == intent.base_pointer_sha256
+                    and not (intended & committed),
                     "recovery.plan.base_mismatch",
                 )
-            mode = "preserve_published"
-            files = set()
+                mode = "preserve_base"
+                files = intended & before.keys()
+                if target_digest is not None:
+                    target = f"snapshots/{intent.base_revision + 1}.json"
+                    _require(
+                        target in before and before[target].digest == target_digest,
+                        "recovery.plan.target_mismatch",
+                    )
+            else:
+                _require(
+                    observation.current_revision == intent.base_revision + 1
+                    and target_digest is not None
+                    and observation.current_snapshot_sha256 == target_digest
+                    and intended <= committed,
+                    "recovery.plan.publication_mismatch",
+                )
+                if intent.base_revision:
+                    base = f"snapshots/{intent.base_revision}.json"
+                    _require(
+                        base in committed
+                        and before[base].digest == intent.base_snapshot_sha256,
+                        "recovery.plan.base_mismatch",
+                    )
+                mode = "preserve_published"
+                files = set()
     _require(not (files & committed), "recovery.plan.committed_action")
     _require(
         all(before[name].kind == "file" for name in files),
@@ -215,7 +240,9 @@ def _construct(
     )
     # Do not infer ownership of unrelated pointer temporary files or orphans.
     # They need separate, explicitly reviewed qualification before relocation.
-    fence_paths = {_FENCE, _PREPARED}
+    fence_paths = {_FENCE}
+    if _PREPARED in before:
+        fence_paths.add(_PREPARED)
     if _PUBLICATION in before:
         fence_paths.add(_PUBLICATION)
     permitted_files = committed | files | fence_paths
