@@ -37,17 +37,24 @@ from pds_core.routing_models import ModuleWorkRef
 import concord.storage_recovery_journal as journal
 import concord.storage_recovery_execution as execution
 import concord.storage_recovery_finalization as finalization
+import concord.storage_recovery_replay as replay
+from concord.storage_recovery_retained import load_retained_admission
 from concord.storage_recovery_plan import prepare_recovery_plan
 
 root, ready = map(Path, sys.argv[1:3])
 stage = sys.argv[3]
 work = ModuleWorkRef(module_id="concord", class_id="class-1",
                      work_id="evidence-activity")
-plan = prepare_recovery_plan(root, work)
-approval = journal.RecoveryApproval(
-    plan.sha256, "synthetic-operator", True, True,
-    "ntfs" if sys.platform == "win32" else "ext4",
-)
+replaying = len(sys.argv) > 4 and sys.argv[4] == "replay"
+if replaying:
+    retained = load_retained_admission(root, work)
+    plan, approval = retained.plan, retained.approval
+else:
+    plan = prepare_recovery_plan(root, work)
+    approval = journal.RecoveryApproval(
+        plan.sha256, "synthetic-operator", True, True,
+        "ntfs" if sys.platform == "win32" else "ext4",
+    )
 original_mkdir = Path.mkdir
 original_unlink = Path.unlink
 original_rmdir = Path.rmdir
@@ -118,25 +125,33 @@ def rename(source, destination):
         pause()
 
 with ExitStack() as stack:
-    for module in (journal, execution, finalization):
+    for module in (journal, execution, finalization, replay):
         stack.enter_context(patch.object(module, "_write_exclusive", write))
     stack.enter_context(patch.object(Path, "mkdir", mkdir))
     stack.enter_context(patch.object(Path, "unlink", unlink))
     stack.enter_context(patch.object(Path, "rmdir", rmdir))
     stack.enter_context(patch.object(finalization, "_rename_no_clobber", rename))
-    admitted = journal.admit_recovery(root, plan, approval)
-    preserved = execution.execute_preservation(root, plan, approval, admitted)
-    finalization.finalize_recovery(root, plan, approval, admitted, preserved)
+    stack.enter_context(patch.object(replay, "_rename_no_clobber", rename))
+    if replaying:
+        replay.resume_recovery(root, plan, approval)
+    else:
+        admitted = journal.admit_recovery(root, plan, approval)
+        preserved = execution.execute_preservation(root, plan, approval, admitted)
+        finalization.finalize_recovery(root, plan, approval, admitted, preserved)
 raise AssertionError("Requested crash boundary not reached")
 """
 
 
-def _kill_at(root, work, tmp_path, stage):
+def _kill_at(root, work, tmp_path, stage, *, replaying=False):
     ready = tmp_path / "recovery-ready.json"
     log_path = tmp_path / "recovery-child.log"
+    assert not ready.exists()
+    args = [sys.executable, "-c", _CHILD, str(root), str(ready), stage]
+    if replaying:
+        args.append("replay")
     with log_path.open("wb") as log:
         process = subprocess.Popen(
-            [sys.executable, "-c", _CHILD, str(root), str(ready), stage],
+            args,
             stdout=log, stderr=subprocess.STDOUT,
         )
         try:
