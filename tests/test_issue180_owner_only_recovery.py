@@ -180,7 +180,7 @@ def test_actual_owner_only_fence_recovery(storage_case, tmp_path, stage, revisio
 def test_owner_only_refuses_unproven_namespace(storage_case, change):
     root, work, _ = _seed(storage_case)
     fence = write_lock_path(root, work)
-    fence.write_bytes(owner_payload(work, "canonical_commit"))
+    fence.write_bytes(canonical_json_bytes(owner_payload(work, "canonical_commit")))
     state = state_path(root, work)
     if change == "legacy":
         fence.write_bytes(b"legacy")
@@ -211,10 +211,10 @@ def test_owner_only_refuses_unproven_namespace(storage_case, change):
 def test_owner_only_plan_changed_fence_refused(storage_case):
     root, work, _ = _seed(storage_case)
     fence = write_lock_path(root, work)
-    fence.write_bytes(owner_payload(work, "canonical_commit"))
+    fence.write_bytes(canonical_json_bytes(owner_payload(work, "canonical_commit")))
     plan = prepare_recovery_plan(root, work)
     approval = _approved(plan)
-    fence.write_bytes(owner_payload(work, "canonical_commit"))
+    fence.write_bytes(canonical_json_bytes(owner_payload(work, "canonical_commit")))
     before = _inventory(root)
     with pytest.raises(RecoveryPlanBlocked):
         admit_recovery(root, plan, approval)
@@ -223,7 +223,9 @@ def test_owner_only_plan_changed_fence_refused(storage_case):
 
 def test_owner_only_requires_existing_guard(storage_case):
     root, work, _ = _seed(storage_case)
-    write_lock_path(root, work).write_bytes(owner_payload(work, "canonical_commit"))
+    write_lock_path(root, work).write_bytes(
+        canonical_json_bytes(owner_payload(work, "canonical_commit"))
+    )
     plan = prepare_recovery_plan(root, work)
     approval = _approved(plan)
     before = _inventory(root)
