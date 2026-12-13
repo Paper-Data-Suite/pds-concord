@@ -132,6 +132,7 @@ def _expected_journal(
 def _journal_inventory(
     transaction: Path, records: dict[str, bytes],
     copies: dict[str, tuple[int, str]],
+    *, partial_copy: tuple[str, bytes, tuple[int, ...]] | None = None,
 ) -> dict[str, tuple[tuple[int, ...], str | None]]:
     """Observe only exact allowed paths; reject unknown children before reading."""
     directories = {
@@ -154,6 +155,14 @@ def _journal_inventory(
         else:
             raw, identity = _regular_bytes(path)
             digest = _digest(raw)
+            # Only the reviewed prefix-repair observer supplies this exception.
+            # The normal restart and replay paths still reject partial copies.
+            if partial_copy is not None and name == partial_copy[0]:
+                _require(
+                    name in copies and (raw, identity) == partial_copy[1:],
+                    "recovery.restart.partial_copy_changed",
+                )
+                return
             if name in records:
                 _require(raw == records[name], "recovery.restart.journal_bytes")
             else:
@@ -175,6 +184,7 @@ def _prefix(flags: list[bool]) -> bool:
 def _assess(
     workspace_root: str | Path, plan: RecoveryPlan,
     approval: RecoveryApproval, standards_library: object | None,
+    *, partial_copy: tuple[str, bytes, tuple[int, ...]] | None = None,
 ) -> RestartAssessment:
     _check_approval(plan, approval)
     _check_action_scope(plan)
@@ -195,7 +205,9 @@ def _assess(
     )
     transaction = namespace / plan.transaction_token
     records, copies = _expected_journal(plan, approval)
-    journal = _journal_inventory(transaction, records, copies)
+    journal = _journal_inventory(
+        transaction, records, copies, partial_copy=partial_copy,
+    )
     present = [name in journal for name in records]
     _require(present[0] and _prefix(present), "recovery.restart.phase_sequence")
     started, preserved, completion, finalized = present[1:]
@@ -204,6 +216,14 @@ def _assess(
         _prefix(copied) and (started or set(journal) <= {".", "admission.json"}),
         "recovery.restart.copy_sequence",
     )
+    if partial_copy is not None:
+        _require(
+            not archived and started and not preserved
+            and False in copied
+            and list(copies)[copied.index(False)] == partial_copy[0]
+            and _regular_bytes(transaction / partial_copy[0]) == partial_copy[1:],
+            "recovery.restart.partial_copy_sequence",
+        )
     before = _inventory_without_recovery(state)
     entries = {entry.relative_path: entry for entry in plan.entries}
     actions = {action.source: action for action in plan.actions}
@@ -300,7 +320,9 @@ def _assess(
         )
     _require(
         before == _inventory_without_recovery(state)
-        and journal == _journal_inventory(transaction, records, copies)
+        and journal == _journal_inventory(
+            transaction, records, copies, partial_copy=partial_copy,
+        )
         and archived == _exists(archive) and archived != _exists(active),
         "recovery.restart.observation_changed",
     )
