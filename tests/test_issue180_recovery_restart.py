@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import time
+from unittest.mock import Mock
 
 import pytest
 from issue180_crash_witness import paused_writer
@@ -142,6 +143,29 @@ raise AssertionError("Requested crash boundary not reached")
 """
 
 
+def _wait_for_marker(process, ready, log_path, *, deadline):
+    """Read the published marker, tolerating only bounded access races.
+
+    Windows may expose the renamed file before its sharing state permits
+    reading. Do not retry malformed JSON, a dead child or a crash witness.
+    """
+    last_error = None
+    while time.monotonic() < deadline:
+        assert process.poll() is None, log_path.read_text(
+            encoding="utf-8", errors="replace"
+        )
+        try:
+            raw = ready.read_text(encoding="utf-8")
+        except (FileNotFoundError, PermissionError) as error:
+            last_error = error
+            time.sleep(0.05)
+            continue
+        return json.loads(raw)
+    raise AssertionError(
+        "Recovery readiness marker not readable before deadline"
+    ) from last_error
+
+
 def _kill_at(root, work, tmp_path, stage, *, replaying=False):
     ready = tmp_path / "recovery-ready.json"
     log_path = tmp_path / "recovery-child.log"
@@ -156,13 +180,7 @@ def _kill_at(root, work, tmp_path, stage, *, replaying=False):
         )
         try:
             deadline = time.monotonic() + 45
-            while not ready.is_file():
-                assert process.poll() is None, log_path.read_text(
-                    encoding="utf-8", errors="replace"
-                )
-                assert time.monotonic() < deadline, "Recovery boundary not reached"
-                time.sleep(0.05)
-            marker = json.loads(ready.read_text(encoding="utf-8"))
+            marker = _wait_for_marker(process, ready, log_path, deadline=deadline)
             with paused_writer(process, marker, stage):
                 with pytest.raises(RecoveryGuardBusy):
                     with exclusive_local_guard(canonical_guard_path(root, work)):
@@ -172,6 +190,53 @@ def _kill_at(root, work, tmp_path, stage, *, replaying=False):
                 process.kill()
             process.wait(timeout=30)
     assert process.returncode != 0
+
+
+def test_marker_read_tolerates_transient_missing_and_access_denied():
+    process = Mock()
+    process.poll.return_value = None
+    ready = Mock()
+    expected = {"stage": "first-source", "pid": 123, "ppid": 456}
+    ready.read_text.side_effect = [
+        FileNotFoundError("not published"), PermissionError("sharing conflict"),
+        json.dumps(expected),
+    ]
+    assert _wait_for_marker(
+        process, ready, Mock(), deadline=time.monotonic() + 5,
+    ) == expected
+    assert ready.read_text.call_count == 3
+
+
+def test_marker_read_persistent_denial_fails_at_deadline(monkeypatch):
+    process, ready = Mock(), Mock()
+    process.poll.return_value = None
+    ready.read_text.side_effect = PermissionError("persistent denial")
+    # Exactly one failed read, then the original deadline expires.
+    with monkeypatch.context() as fault:
+        fault.setattr(time, "monotonic", Mock(side_effect=[0.0, 1.0]))
+        fault.setattr(time, "sleep", Mock())
+        with pytest.raises(AssertionError, match="not readable") as caught:
+            _wait_for_marker(process, ready, Mock(), deadline=0.5)
+    assert isinstance(caught.value.__cause__, PermissionError)
+    assert ready.read_text.call_count == 1
+
+
+def test_marker_read_rejects_malformed_json_immediately():
+    process, ready = Mock(), Mock()
+    process.poll.return_value = None
+    ready.read_text.side_effect = ["{invalid", "{}"]
+    with pytest.raises(json.JSONDecodeError):
+        _wait_for_marker(process, ready, Mock(), deadline=time.monotonic() + 5)
+    assert ready.read_text.call_count == 1
+
+
+def test_marker_read_rejects_exited_child():
+    process, ready, log = Mock(), Mock(), Mock()
+    process.poll.return_value = 1
+    log.read_text.return_value = "child failed"
+    with pytest.raises(AssertionError, match="child failed"):
+        _wait_for_marker(process, ready, log, deadline=time.monotonic() + 5)
+    ready.read_text.assert_not_called()
 
 
 @pytest.mark.parametrize(
