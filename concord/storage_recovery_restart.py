@@ -337,6 +337,10 @@ def _assess(
             "recovery.restart.partial_record_prerequisites",
         )
     if plan.current_revision is None:
+        if "recovery-history" in entries:
+            from concord.storage_recovery_retained import verify_initial_archives
+
+            verify_initial_archives(workspace_root, plan.work)
         _require(
             "current.json" not in before and not any(
                 entry.classification == "committed" for entry in plan.entries

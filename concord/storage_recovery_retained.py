@@ -319,3 +319,47 @@ def read_historical_completion(
         raise
     except (ConcordStorageError, OSError, ValueError, TypeError, KeyError) as error:
         raise RecoveryPlanBlocked("recovery.retained.invalid_archive") from error
+
+
+def verify_initial_archives(
+    workspace_root: str | Path, work: ModuleWorkRef,
+) -> None:
+    """Verify every prior archive is complete evidence of an empty recovery base.
+
+    No inference from an empty/missing pointer, an archive directory alone,
+    or a historical receipt for a published revision. This is local custody
+    evidence, not externally authenticated proof of historical absence.
+    """
+    try:
+        parent = work_root(workspace_root, work) / "state" / "recovery-history"
+        _safe_ancestors(parent)
+        before = tuple(sorted(child.name for child in parent.iterdir()))
+        _require(bool(before), "recovery.retained.initial_archives_empty")
+        for token in before:
+            retained = load_retained_admission(
+                workspace_root, work, token=token, archived=True,
+            )
+            _require(
+                retained.plan.current_revision is None
+                and retained.plan.current_snapshot_sha256 is None
+                and retained.plan.mode in {"initial_prepublication", "owner_only"}
+                and not any(
+                    entry.classification == "committed"
+                    for entry in retained.plan.entries
+                ),
+                "recovery.retained.initial_archive_published",
+            )
+            read_historical_completion(
+                workspace_root, work, token=token,
+                reviewed_plan_sha256=retained.plan.sha256,
+            )
+        _require(
+            before == tuple(sorted(child.name for child in parent.iterdir())),
+            "recovery.retained.initial_archives_changed",
+        )
+    except RecoveryPlanBlocked:
+        raise
+    except (ConcordStorageError, OSError, ValueError, TypeError, KeyError) as error:
+        raise RecoveryPlanBlocked(
+            "recovery.retained.initial_archives_invalid"
+        ) from error

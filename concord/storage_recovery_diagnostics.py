@@ -345,7 +345,8 @@ def _classify(
 
 
 def _transaction_observation(
-    state: Path, work: ModuleWorkRef, entries: dict[str, _Observed]
+    workspace_root: str | Path, state: Path, work: ModuleWorkRef,
+    entries: dict[str, _Observed],
 ) -> tuple[str, bool]:
     fence = ".locks/write.lock"
     prepared = ".locks/transaction.prepared.json"
@@ -383,6 +384,8 @@ def _transaction_observation(
             while parent != Path("."):
                 permitted.add(parent.as_posix())
                 parent = parent.parent
+        if "recovery-history" in entries:
+            permitted.add("recovery-history")
         initial = (
             intent.base_revision == 0
             and intent.initial_pristine
@@ -392,6 +395,13 @@ def _transaction_observation(
             and ".locks/canonical.guard" in entries
             and entries[".locks/canonical.guard"].kind == "guard"
         )
+        if initial and "recovery-history" in entries:
+            from concord.storage_recovery_retained import verify_initial_archives
+
+            try:
+                verify_initial_archives(workspace_root, work)
+            except (ConcordStorageError, ValueError, OSError):
+                initial = False
         return "prepared", initial
     except (ConcordStorageError, ValueError, OSError):
         return "unknown", False
@@ -458,7 +468,9 @@ def _inspect_recovery_state(
                     blockers.add("recovery.committed_validation_failed")
             except (ConcordStorageError, ValueError, OSError):
                 blockers.add("recovery.committed_invalid")
-        phase, initial_evidence = _transaction_observation(state, work, before)
+        phase, initial_evidence = _transaction_observation(
+            workspace_root, state, work, before,
+        )
         stable = before == inventory(state)
         if not stable:
             status = "unstable"

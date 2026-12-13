@@ -176,6 +176,10 @@ def _verify_reconciled(
             "recovery.execute.retained_bytes_changed",
         )
     if plan.current_revision is None:
+        if "recovery-history" in retained:
+            from concord.storage_recovery_retained import verify_initial_archives
+
+            verify_initial_archives(workspace_root, plan.work)
         _require(
             "current.json" not in after and "work.json" not in after,
             "recovery.execute.initial_pointer_or_marker",

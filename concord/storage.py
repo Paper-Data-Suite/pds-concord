@@ -796,8 +796,8 @@ def _require_no_pending_transaction(root: str | Path, work: ModuleWorkRef) -> No
 
 
 def _initial_namespace_pristine(root: Path, work: ModuleWorkRef) -> bool:
-    # Only infrastructure may pre-exist. Unknown/derived material prevents
-    # a pristine first-creation observation, even if a normal commit is allowed.
+    # Only empty academic infrastructure and verified prior initial recovery
+    # archives may pre-exist. Unknown or derived material prevents this proof.
     state = state_path(root, work)
     for item in state.iterdir():
         if _is_reparse_or_link(item.lstat()) or not item.is_dir():
@@ -809,6 +809,13 @@ def _initial_namespace_pristine(root: Path, work: ModuleWorkRef) -> bool:
                 return False
         elif item.name in {"records", "snapshots"}:
             if any(item.iterdir()):
+                return False
+        elif item.name == "recovery-history":
+            from concord.storage_recovery_retained import verify_initial_archives
+
+            try:
+                verify_initial_archives(root, work)
+            except (ConcordStorageError, OSError, ValueError):
                 return False
         else:
             return False

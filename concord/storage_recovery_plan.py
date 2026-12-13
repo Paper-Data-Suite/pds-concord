@@ -175,9 +175,14 @@ def _construct(
                 observation.closure_status == "ambiguous_initial"
                 and set(before) <= {
                     ".", ".locks", _GUARD, _FENCE, "records", "snapshots",
+                    "recovery-history",
                 },
                 "recovery.plan.owner_only_empty_unproven",
             )
+        if observation.current_revision is None and "recovery-history" in before:
+            from concord.storage_recovery_retained import verify_initial_archives
+
+            verify_initial_archives(workspace_root, work)
         mode = "owner_only"
         intended = set()
         files = set()
