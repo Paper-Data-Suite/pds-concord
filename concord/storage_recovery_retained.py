@@ -160,7 +160,7 @@ def _decode(
     _require(
         mode in {
             "initial_prepublication", "preserve_base", "preserve_published",
-            "owner_only",
+            "owner_only", "publication_only",
         },
         "recovery.retained.mode",
     )

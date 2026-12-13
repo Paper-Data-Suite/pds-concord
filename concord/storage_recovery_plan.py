@@ -26,10 +26,16 @@ from concord.storage_recovery_diagnostics import (
     inspect_recovery_state,
 )
 from concord.storage_serialization import canonical_json_bytes, strict_json_loads
-from concord.storage_transaction import owner_token, parse_prepared, parse_publication
+from concord.storage_transaction import (
+    owner_token,
+    parse_prepared,
+    parse_publication,
+    parse_surviving_publication,
+)
 
 PlanMode = Literal[
     "initial_prepublication", "preserve_base", "preserve_published", "owner_only",
+    "publication_only",
 ]
 ActionKind = Literal["preserve_file", "remove_empty_directory", "finalize_fence"]
 
@@ -143,7 +149,7 @@ def _construct(
     )
     _require(
         observation.transaction_phase in {
-            "prepared", "publication_attempted", "owner_only",
+            "prepared", "publication_attempted", "owner_only", "publication_only",
         },
         "recovery.plan.transaction_unproven",
     )
@@ -173,6 +179,25 @@ def _construct(
                 "recovery.plan.owner_only_empty_unproven",
             )
         mode = "owner_only"
+        intended = set()
+        files = set()
+    elif observation.transaction_phase == "publication_only":
+        _require(
+            _PREPARED not in before and _PUBLICATION in before
+            and observation.closure_status == "verified",
+            "recovery.plan.publication_only_closure",
+        )
+        revision, digest = parse_surviving_publication(
+            _checked_bytes(state, before, _PUBLICATION), work, token,
+        )
+        _require(
+            revision == observation.current_revision
+            and digest == observation.current_snapshot_sha256,
+            "recovery.plan.publication_only_target",
+        )
+        # The missing prepared intent cannot be authenticated. Require all
+        # academic paths to be committed and preserve only the two fences.
+        mode = "publication_only"
         intended = set()
         files = set()
     else:

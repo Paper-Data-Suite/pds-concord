@@ -205,3 +205,30 @@ def parse_publication(
         and _valid_digest(value["snapshot_sha256"])
     )
     return str(value["snapshot_sha256"])
+
+
+def parse_surviving_publication(
+    data: bytes, work: ModuleWorkRef, token: str,
+) -> tuple[int, str]:
+    """Validate a surviving publication record without claiming intent linkage.
+
+    Its prepared digest is syntax-checked only; the prepared bytes are absent.
+    A caller must independently verify the complete current academic closure.
+    """
+    value = strict_json_loads(data)
+    _require(
+        set(value) == {
+            "schema_version", "record_type", "work", "token", "prepared_sha256",
+            "snapshot_revision", "snapshot_sha256",
+        }
+        and canonical_json_bytes(value) == data
+        and value["schema_version"] == "1"
+        and value["record_type"] == "concord_transaction_publication_attempt"
+        and value["work"] == module_work_ref_to_dict(work)
+        and value["token"] == token
+        and _valid_digest(value["prepared_sha256"])
+        and type(value["snapshot_revision"]) is int
+        and value["snapshot_revision"] > 0
+        and _valid_digest(value["snapshot_sha256"])
+    )
+    return int(value["snapshot_revision"]), str(value["snapshot_sha256"])

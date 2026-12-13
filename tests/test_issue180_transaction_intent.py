@@ -275,7 +275,7 @@ def test_phase_cleanup_failure_never_leaves_prepublication_evidence(
     assert str(write_lock_path(root, work)) in captured.value.durable_paths
     observed = inspect_recovery_state(root, work)
     assert observed.closure_status == "verified"
-    assert observed.transaction_phase == "unknown"
+    assert observed.transaction_phase == "publication_only"
     assert not observed.initial_prepublication_evidence
 
 

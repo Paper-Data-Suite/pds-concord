@@ -117,6 +117,12 @@ def _check_action_scope(plan: RecoveryPlan) -> None:
             fences == (_FENCES[-1],) and len(plan.actions) == 1,
             "recovery.finalize.owner_only_scope",
         )
+    elif plan.mode == "publication_only":
+        _require(
+            fences == _FENCES[1:] and len(plan.actions) == 2
+            and plan.current_revision is not None,
+            "recovery.finalize.publication_only_scope",
+        )
     else:
         _require(_FENCES[0] in fences, "recovery.finalize.prepared_required")
     prefix = f"recovery/{plan.transaction_token}/preserved/"

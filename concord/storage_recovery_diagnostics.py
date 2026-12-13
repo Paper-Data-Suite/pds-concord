@@ -37,7 +37,12 @@ from concord.storage_serialization import (
     snapshot_from_dict,
     strict_json_loads,
 )
-from concord.storage_transaction import owner_token, parse_prepared, parse_publication
+from concord.storage_transaction import (
+    owner_token,
+    parse_prepared,
+    parse_publication,
+    parse_surviving_publication,
+)
 
 EntryKind = Literal[
     "directory", "file", "guard", "derived", "archive", "unknown", "unsafe",
@@ -352,7 +357,12 @@ def _transaction_observation(
             _checked_bytes(state, entries, fence), work, "canonical_commit"
         )
         if prepared not in entries:
-            return ("unknown" if publication in entries else "owner_only"), False
+            if publication in entries:
+                parse_surviving_publication(
+                    _checked_bytes(state, entries, publication), work, token,
+                )
+                return "publication_only", False
+            return "owner_only", False
         raw = _checked_bytes(state, entries, prepared)
         intent = parse_prepared(raw, work, token)
         if publication in entries:
