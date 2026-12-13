@@ -133,6 +133,7 @@ def _journal_inventory(
     transaction: Path, records: dict[str, bytes],
     copies: dict[str, tuple[int, str]],
     *, partial_copy: tuple[str, bytes, tuple[int, ...]] | None = None,
+    partial_record: tuple[str, bytes, tuple[int, ...]] | None = None,
 ) -> dict[str, tuple[tuple[int, ...], str | None]]:
     """Observe only exact allowed paths; reject unknown children before reading."""
     directories = {
@@ -163,7 +164,15 @@ def _journal_inventory(
                     "recovery.restart.partial_copy_changed",
                 )
                 return
-            if name in records:
+            if partial_record is not None and name == partial_record[0]:
+                _require(
+                    name in records and name != "admission.json"
+                    and (raw, identity) == partial_record[1:]
+                    and len(raw) < len(records[name])
+                    and records[name].startswith(raw),
+                    "recovery.restart.partial_record_changed",
+                )
+            elif name in records:
                 _require(raw == records[name], "recovery.restart.journal_bytes")
             else:
                 _require(
@@ -185,6 +194,7 @@ def _assess(
     workspace_root: str | Path, plan: RecoveryPlan,
     approval: RecoveryApproval, standards_library: object | None,
     *, partial_copy: tuple[str, bytes, tuple[int, ...]] | None = None,
+    partial_record: tuple[str, bytes, tuple[int, ...]] | None = None,
 ) -> RestartAssessment:
     _check_approval(plan, approval)
     _check_action_scope(plan)
@@ -207,6 +217,7 @@ def _assess(
     records, copies = _expected_journal(plan, approval)
     journal = _journal_inventory(
         transaction, records, copies, partial_copy=partial_copy,
+        partial_record=partial_record,
     )
     present = [name in journal for name in records]
     _require(present[0] and _prefix(present), "recovery.restart.phase_sequence")
@@ -224,6 +235,20 @@ def _assess(
             and _regular_bytes(transaction / partial_copy[0]) == partial_copy[1:],
             "recovery.restart.partial_copy_sequence",
         )
+    if partial_record is not None:
+        name = partial_record[0]
+        _require(
+            partial_copy is None and not archived and name in records
+            and name != "admission.json" and name in journal
+            and list(records)[sum(present) - 1] == name
+            and _regular_bytes(transaction / name) == partial_record[1:],
+            "recovery.restart.partial_record_sequence",
+        )
+        if name == "execution.started.json":
+            _require(
+                set(journal) == {".", "admission.json", name},
+                "recovery.restart.partial_start_has_execution_evidence",
+            )
     before = _inventory_without_recovery(state)
     entries = {entry.relative_path: entry for entry in plan.entries}
     actions = {action.source: action for action in plan.actions}
@@ -301,6 +326,16 @@ def _assess(
         and (not archived or finalized),
         "recovery.restart.action_sequence",
     )
+    if partial_record is not None:
+        name = partial_record[0]
+        _require(
+            (name != "execution.started.json" or not any(removed))
+            and (name != "completion.json" or not any(fences))
+            and not (name == "finalization.json" and
+                     "recovery-history" not in entries and
+                     "recovery-history" in before),
+            "recovery.restart.partial_record_prerequisites",
+        )
     if plan.current_revision is None:
         _require(
             "current.json" not in before and not any(
@@ -322,6 +357,7 @@ def _assess(
         before == _inventory_without_recovery(state)
         and journal == _journal_inventory(
             transaction, records, copies, partial_copy=partial_copy,
+            partial_record=partial_record,
         )
         and archived == _exists(archive) and archived != _exists(active),
         "recovery.restart.observation_changed",

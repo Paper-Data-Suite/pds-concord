@@ -1,4 +1,4 @@
-"""Reviewed completion of interrupted admission or exact-prefix copies.
+"""Reviewed completion of interrupted admission, copies or phase receipts.
 
 No truncation, replacement, source removal or gate release. A fresh review
 is required for every observed incomplete state, including a second death.
@@ -19,6 +19,7 @@ from concord.storage_recovery_execution import (
     _regular_bytes,
     _revalidate_admitted,
     _source_bytes,
+    _verify_reconciled,
 )
 from concord.storage_recovery_finalization import _check_action_scope, _digest
 from concord.storage_recovery_guard import exclusive_local_guard
@@ -38,7 +39,9 @@ from concord.storage_recovery_restart import (
 from concord.storage_recovery_retained import load_retained_admission
 from concord.storage_serialization import canonical_json_bytes
 
-RepairKind = Literal["missing_admission", "admission_prefix", "copy_prefix"]
+RepairKind = Literal[
+    "missing_admission", "admission_prefix", "copy_prefix", "phase_prefix",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +126,7 @@ def _propose(
             retained.plan == plan and retained.approval == approval,
             "recovery.prefix.admission_mismatch",
         )
-        _, copies = _expected_journal(plan, approval)
+        records, copies = _expected_journal(plan, approval)
         entries = {entry.relative_path: entry for entry in plan.entries}
         candidates: list[tuple[Path, bytes, tuple[int, ...], bytes]] = []
         for action in plan.actions:
@@ -142,21 +145,50 @@ def _propose(
                 "recovery.prefix.copy_not_prefix",
             )
             candidates.append((path, raw, observed, full))
-        _require(len(candidates) == 1, "recovery.prefix.single_partial_copy_required")
-        target, prefix, copy_identity, expected = candidates[0]
-        identity = copy_identity
-        assessment = _assess(
-            root, plan, approval, standards_library,
-            partial_copy=(
-                target.relative_to(transaction).as_posix(), prefix, copy_identity,
-            ),
-        )
+        phase_candidates: list[tuple[Path, bytes, tuple[int, ...], bytes]] = []
+        for name, full in records.items():
+            if name == "admission.json" or name not in contents:
+                continue
+            path = transaction / name
+            raw, observed = _regular_bytes(path)
+            if raw == full:
+                continue
+            _require(
+                len(raw) < len(full) and full.startswith(raw),
+                "recovery.prefix.phase_not_prefix",
+            )
+            phase_candidates.append((path, raw, observed, full))
         _require(
-            assessment.phase == "preserving"
-            and all(action.status != "removed" for action in assessment.actions),
-            "recovery.prefix.source_removal_started",
+            len(candidates) + len(phase_candidates) == 1,
+            "recovery.prefix.single_partial_artifact_required",
         )
-        kind = "copy_prefix"
+        if phase_candidates:
+            target, prefix, identity, expected = phase_candidates[0]
+            _assess(
+                root, plan, approval, standards_library,
+                partial_record=(target.name, prefix, identity),
+            )
+            if target.name != "execution.started.json":
+                _verify_reconciled(
+                    root, state, plan, standards_library,
+                    finalized=target.name == "finalization.json",
+                )
+            kind = "phase_prefix"
+        else:
+            target, prefix, copy_identity, expected = candidates[0]
+            identity = copy_identity
+            assessment = _assess(
+                root, plan, approval, standards_library,
+                partial_copy=(
+                    target.relative_to(transaction).as_posix(), prefix, copy_identity,
+                ),
+            )
+            _require(
+                assessment.phase == "preserving"
+                and all(action.status != "removed" for action in assessment.actions),
+                "recovery.prefix.source_removal_started",
+            )
+            kind = "copy_prefix"
     directory_identities = tuple(
         (path.relative_to(state).as_posix(), _identity(path.lstat()))
         for path in parents
@@ -267,7 +299,8 @@ def complete_prefix_repair(
             _fsync_directory_if_supported(state)
             result = _assess(root, plan, approval, standards_library)
             _require(
-                result.phase in {"admitted", "preserving"},
+                result.phase in {"admitted", "preserving", "preserved",
+                                 "finalizing", "ready_to_archive"},
                 "recovery.prefix.unexpected_phase",
             )
             return result

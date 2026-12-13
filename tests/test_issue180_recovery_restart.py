@@ -86,7 +86,14 @@ def mkdir(path, *args, **kwargs):
         pause()
 
 def write(path, data):
-    if ((stage == "partial-admission" and path.name == "admission.json")
+    partial_records = {
+        "partial-admission": "admission.json",
+        "partial-start": "execution.started.json",
+        "partial-preservation": "preservation.json",
+        "partial-completion": "completion.json",
+        "partial-finalization": "finalization.json",
+    }
+    if ((stage in partial_records and path.name == partial_records[stage])
             or (stage == "partial-copy" and path.as_posix().endswith(first_copy))):
         with path.open("xb") as target:
             target.write(data[:10])
