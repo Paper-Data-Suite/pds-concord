@@ -173,8 +173,9 @@ def _current(
 
 
 def _filesystem() -> Filesystem | None:
+    expected: Filesystem
     if sys.platform == "win32":
-        expected: Filesystem = "ntfs"
+        expected = "ntfs"
     elif sys.platform == "linux":
         expected = "ext4"
     else:
