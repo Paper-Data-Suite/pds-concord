@@ -177,9 +177,14 @@ def test_operator_required_does_not_offer_mutating_choices(
     assert "3. Open Review File" not in output
     assert "4. Finish Approved Recovery" not in output
     assert "4. Repair Incomplete Recovery File" not in output
-    assert "operator_required" not in output
-    assert "SHA-256" not in output
-    assert "legacy private synthetic payload" not in output
+    # Pytest includes this test name in the displayed workspace directory.
+    # Normalize only the exact known path; diagnostic codes elsewhere must fail.
+    workspace = f"Workspace: {root}"
+    assert workspace in output
+    teacher_output = output.replace(workspace, "Workspace: <synthetic>")
+    assert "operator_required" not in teacher_output
+    assert "SHA-256" not in teacher_output
+    assert "legacy private synthetic payload" not in teacher_output
 
 
 @pytest.mark.parametrize("change", ["workspace", "actor", "evidence"])
