@@ -18,6 +18,7 @@ from concord.menu_navigation import (
 from concord.menu_notes import notes_boundary
 from concord.menu_packet import launch_packet_library_menu
 from concord.menu_presets import launch_preset_library_menu
+from concord.menu_recovery import launch_recovery_menu
 from concord.menu_scan import launch_scan_routing_menu
 from concord.menu_teacher_settings import launch_teacher_settings_menu
 from concord.menu_template import launch_template_library_menu
@@ -37,6 +38,7 @@ def _main_help() -> None:
     print("Activity, Session, Group, Role, and Responsibility records remain distinct.")
     print("Teacher judgment remains primary; Concord does not calculate Grades.")
     print("Teacher Settings controls Concord-local, self-declared attribution.")
+    print("Storage Recovery inspects interrupted canonical work without writing.")
     print()
     print("Complete direct command help:")
     print("  concord --help")
@@ -55,6 +57,7 @@ def _main_menu_once(state: MenuSessionContext) -> bool:
     print("6. Packet Library")
     print("7. Reusable Presets")
     print("8. Teacher Settings — attribution")
+    print("9. Storage Recovery")
     notes = notes_boundary()
     print_navigation(back=False, main_menu=False)
     print()
@@ -97,6 +100,9 @@ def _main_menu_once(state: MenuSessionContext) -> bool:
         return True
     if choice == "8":
         launch_teacher_settings_menu(state)
+        return True
+    if choice == "9":
+        launch_recovery_menu(state)
         return True
     print(
         navigation_hint_with_help(
