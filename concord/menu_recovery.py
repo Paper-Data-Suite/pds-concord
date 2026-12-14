@@ -383,7 +383,9 @@ def _filesystem() -> Filesystem | None:
     expected: Filesystem
     if sys.platform == "win32":
         expected = "ntfs"
-        drive_help = "In Windows, right-click the drive in File Explorer, then Properties."
+        drive_help = (
+            "In Windows, right-click the drive in File Explorer, then Properties."
+        )
     elif sys.platform == "linux":
         expected = "ext4"
         drive_help = "In Linux, check the workspace drive with the Disks utility."
