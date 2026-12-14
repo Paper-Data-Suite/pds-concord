@@ -34,3 +34,10 @@ explain an unresolved save notice without requiring lock knowledge, and
 show why a persistent unproven condition cannot be repaired here. Never
 ask a teacher to select a canonical revision by date alone. One added
 read-only recheck witness. No backup restoration implemented.
+
+Allow folder selection for existing reviews: nonrecursive, strict bundle
+and actor matching, current plan equality or a valid exact-prefix
+proposal. Display last-modified date/time newest first, require explicit
+selection and repeat exact evidence checks before guarded mutation.
+Date is orientation, not authority. Retain exact file entry. Two added
+tests cover folder selection/cancellation/approval and no matching review.

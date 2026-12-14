@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from pds_core.identifiers import validate_identifier
@@ -29,6 +30,7 @@ from concord.menu_prompts import (
 from concord.menu_ui import clear_screen, print_menu_header, print_navigation
 from concord.storage_errors import ConcordStorageError
 from concord.storage_recovery_bundle import (
+    ReviewBundle,
     admit_exported_review,
     complete_exported_prefix_repair,
     export_review_bundle,
@@ -244,8 +246,8 @@ def _next_steps(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         )
     if reviewed.kind == "review_bundle":
         return (
-            "1. Choose 3 and locate the original recovery review file.",
-            "2. Concord checks that it matches this Activity and recovery.",
+            "1. Choose 3 and enter the folder where you saved the review.",
+            "2. Choose a matching review from the list, newest first.",
             "3. Follow the repair instructions if the review is accepted.",
             "If the file is missing, look in your other private review folders.",
         )
@@ -387,10 +389,13 @@ def _filesystem() -> Filesystem | None:
         return None
     entered = prompt_text(
         "Confirm Local Drive", f"Type {expected.upper()} to confirm the drive type",
-        help_text="Use local NTFS or ext4 storage. Ask support if unsure.",
+        help_text="NTFS and ext4 describe how local drives store files.",
         optional=True,
         intro_lines=(
             "Check the drive where this Activity is stored, not just your computer.",
+            ("In Windows, right-click the drive in File Explorer, then Properties."
+             if expected == "ntfs" else
+             "In Linux, check the workspace drive with the Disks utility."),
             *_CUSTODY,
         ),
     )
@@ -437,21 +442,97 @@ def _export(
     ))
 
 
+def _choose_review(
+    root: Path, work: ModuleWorkRef, reviewed: RecoveryDisposition,
+    library: StandardsLibrary | None, actor: str, location: Path,
+) -> tuple[Path, ReviewBundle] | None:
+    """Inspect only the selected folder; dates never authorize recovery."""
+    _require(location.is_absolute(), "recovery.menu.absolute_review_location")
+    _safe_ancestors(location.parent)
+    _require(not _unsafe(location.lstat()), "recovery.menu.unsafe_review_location")
+    if not location.is_dir():
+        return location, load_review_bundle(root, work, location)
+    _safe_ancestors(location)
+    _require(
+        not location.resolve(strict=True).is_relative_to(root.resolve(strict=True)),
+        "recovery.menu.review_folder_outside_workspace",
+    )
+    matches: list[tuple[int, Path, ReviewBundle]] = []
+    for path in location.glob("Concord-Recovery-*.review.json"):
+        try:
+            before = path.lstat()
+            if _unsafe(before):
+                continue
+            bundle = load_review_bundle(root, work, path)
+            if bundle.approval.actor != actor:
+                continue
+            if reviewed.kind == "review_plan":
+                if bundle.plan != reviewed.plan:
+                    continue
+            elif reviewed.kind == "review_bundle":
+                prepare_exported_prefix_repair(
+                    root, work, path, standards_library=library,
+                )
+            else:
+                continue
+            if load_review_bundle(root, work, path) != bundle:
+                continue
+            matches.append((before.st_mtime_ns, path, bundle))
+        except (ConcordStorageError, OSError, ValueError):
+            continue
+    if not matches:
+        show_result("No Matching Review Found", (
+            "No usable review for this Activity was found in that folder.",
+            "Check the folder where you originally saved the review.",
+            "No Activity files were changed. Do not rename or edit review files.",
+        ))
+        return None
+    matches.sort(key=lambda item: (-item[0], item[1].name))
+    choices = tuple(matches)
+    labels = [
+        f"{datetime.fromtimestamp(stamp / 1_000_000_000):%Y-%m-%d %H:%M:%S}"
+        f" | Saved revision: {bundle.plan.current_revision or 'none'}"
+        f" | {_display(path.name)}"
+        for stamp, path, bundle in choices
+    ]
+    _, path, bundle = select_one(
+        "Choose a Matching Recovery Review", choices, labels,
+        help_text="Choose the review you recognize. Dates do not establish safety.",
+        intro_lines=(
+            "These files match the Activity and the recovery being reviewed.",
+            "Listed by last-modified date and time, newest first.",
+            "Choose the review you recognize; Concord checks it again before use.",
+        ),
+    )
+    _require(load_review_bundle(root, work, path) == bundle,
+             "recovery.menu.selected_review_changed")
+    return path, bundle
+
+
 def _open_bundle(
     root: Path, work: ModuleWorkRef, state: MenuSessionContext,
     reviewed: RecoveryDisposition, library: StandardsLibrary | None,
 ) -> None:
     raw = prompt_text(
-        "Open Review File", "Path to the original private review file",
-        help_text="Use the original review file for this Activity and workspace.",
+        "Find Your Recovery Review", "Folder or exact review file path",
+        help_text="Enter the private folder where you saved the recovery review.",
         optional=True,
+        intro_lines=(
+            "Concord can find matching recovery reviews for this Activity.",
+            "Enter the folder you saved the review in, or its exact file path.",
+            "Use a private local folder outside the workspace.",
+        ),
     )
     if raw is None:
         return
-    path = Path(raw).expanduser()
-    bundle = load_review_bundle(root, work, path)
-    plan = bundle.plan
     actor = _actor(state)
+    selected = _choose_review(
+        root, work, reviewed, library, actor, Path(raw).expanduser(),
+    )
+    if selected is None:
+        return
+    path, bundle = selected
+    plan = bundle.plan
     _require(actor == bundle.approval.actor, "recovery.menu.actor_mismatch")
     common = (
         *_context(root, work), *_plan_lines(plan), f"Actor: {actor}",

@@ -319,3 +319,37 @@ def test_legacy_recheck_is_read_only(storage_case, monkeypatch, capsys):
     assert "Pause file sync" in output
     assert "Recovery cannot safely proceed yet" in output
     assert _inventory(root) == before
+
+
+def test_teacher_finds_matching_review_in_folder(
+    storage_case, monkeypatch, tmp_path, capsys,
+):
+    root, work = _interrupted(storage_case, monkeypatch)
+    plan = prepare_recovery_plan(root, work)
+    directory = _directory(tmp_path)
+    path = export_review_bundle(root, plan, _approved(plan), directory)
+    (directory / "Concord-Recovery-not-a-token.review.json").write_bytes(b"invalid")
+    before = _inventory(root)
+    _launch(root, monkeypatch, ["1", "1", "3", str(directory), "1", "", "b"])
+    output = capsys.readouterr().out
+    assert "Choose a Matching Recovery Review" in output
+    assert "newest first" in output
+    assert path.name in output
+    assert "not-a-token" not in output
+    assert _inventory(root) == before
+    _launch(root, monkeypatch, [
+        "1", "1", "3", str(directory), "1", "APPROVE RECOVERY", "", "b",
+    ])
+    assert (state_path(root, work) / "recovery").exists()
+    assert write_lock_path(root, work).exists()
+
+
+def test_no_matching_review_folder_preserves_workspace(
+    storage_case, monkeypatch, tmp_path, capsys,
+):
+    root, work = _interrupted(storage_case, monkeypatch)
+    directory = _directory(tmp_path)
+    before = _inventory(root)
+    _launch(root, monkeypatch, ["1", "1", "3", str(directory), "", "b"])
+    assert "No Matching Review Found" in capsys.readouterr().out
+    assert _inventory(root) == before
