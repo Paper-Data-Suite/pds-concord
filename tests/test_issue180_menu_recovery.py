@@ -64,26 +64,28 @@ def test_teacher_export_admit_and_resume_are_separate(
     path = directory / f"Concord-Recovery-{plan.transaction_token}.review.json"
     before = _inventory(root)
     _launch(root, monkeypatch, [
-        "1", "1", "2", _filesystem(), str(directory), "EXPORT REVIEW", "", "b",
+        "1", "1", "2", _filesystem(), str(directory), "SAVE REVIEW", "", "b",
     ])
     assert path.is_file()
     assert _inventory(root) == before
     assert not (state_path(root, work) / "recovery").exists()
-    _launch(root, monkeypatch, ["1", "1", "3", str(path), "ADMIT RECOVERY", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "3", str(path), "APPROVE RECOVERY", "", "b"])
     assert (state_path(root, work) / "recovery").is_dir()
     assert write_lock_path(root, work).exists()
     for name, digest in before.items():
         assert _inventory(root).get(name) == digest
-    _launch(root, monkeypatch, ["1", "1", "4", "RESUME RECOVERY", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "4", "FINISH RECOVERY", "", "b"])
     assert not (state_path(root, work) / "recovery").exists()
     assert not write_lock_path(root, work).exists()
     assert load_current_record_graph(root, work).snapshot_revision == (
         2 if published else 1
     )
     out = capsys.readouterr().out
-    assert "recovery has NOT been admitted" in out
+    assert "Recovery has not been approved" in out
     assert "No original files removed" in out
     assert "No classroom action was retried" in out
+    assert "SHA-256" not in out
+    assert "Plan SHA-256" not in out
 
 
 def test_initial_work_without_marker_is_selectable(
@@ -98,8 +100,8 @@ def test_initial_work_without_marker_is_selectable(
     assert _inventory(root) == before
     output = capsys.readouterr().out
     assert work.work_id in output
-    assert "initial_prepublication" in output
-    assert "Plan SHA-256" in output
+    assert "No saved revision was established" in output
+    assert "Plan SHA-256" not in output
 
 
 @pytest.mark.parametrize("stage", ["export", "admit", "resume"])
@@ -134,11 +136,11 @@ def test_teacher_prefix_repair_does_not_resume(
         storage_case, monkeypatch, tmp_path, stage,
     )
     state = state_path(root, work)
-    _launch(root, monkeypatch, ["1", "1", "4", "REPAIR PREFIX", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "4", "REPAIR FILE", "", "b"])
     assert (state / "recovery").is_dir()
     assert not (state / "recovery-history" / plan.transaction_token).exists()
     assert "recovery remains pending" in capsys.readouterr().out
-    _launch(root, monkeypatch, ["1", "1", "4", "RESUME RECOVERY", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "4", "FINISH RECOVERY", "", "b"])
     assert (state / "recovery-history" / plan.transaction_token).is_dir()
 
 
@@ -151,9 +153,9 @@ def test_incomplete_admission_recovers_via_external_bundle(
     plan = prepare_recovery_plan(root, work)
     path = export_review_bundle(root, plan, _approved(plan), _directory(tmp_path))
     _kill_at(root, work, tmp_path, "partial-admission")
-    _launch(root, monkeypatch, ["1", "1", "3", str(path), "REPAIR PREFIX", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "3", str(path), "REPAIR FILE", "", "b"])
     assert (state_path(root, work) / "recovery").is_dir()
-    _launch(root, monkeypatch, ["1", "1", "4", "RESUME RECOVERY", "", "b"])
+    _launch(root, monkeypatch, ["1", "1", "4", "FINISH RECOVERY", "", "b"])
     assert not write_lock_path(root, work).exists()
 
 
@@ -166,10 +168,14 @@ def test_operator_required_does_not_offer_mutating_choices(
     _launch(root, monkeypatch, ["1", "1", "2", "3", "4", "1", "", "b"])
     assert _inventory(root) == before
     output = capsys.readouterr().out
-    assert "operator_required" in output
-    assert "2. Export reviewed plan" not in output
-    assert "3. Open Review Bundle" not in output
-    assert "4. Review retained recovery action" not in output
+    assert "Technical assistance required" in output
+    assert "Saved records verified" in output
+    assert "2. Save Recovery Review" not in output
+    assert "3. Open Review File" not in output
+    assert "4. Finish Approved Recovery" not in output
+    assert "4. Repair Incomplete Recovery File" not in output
+    assert "operator_required" not in output
+    assert "SHA-256" not in output
     assert "legacy private synthetic payload" not in output
 
 
@@ -244,3 +250,58 @@ def test_unsafe_collection_entry_cannot_be_selected(storage_case, monkeypatch, c
     _launch(root, monkeypatch, ["1", ""])
     assert _inventory(root) == before
     assert "Storage Recovery Unavailable" in capsys.readouterr().out
+
+
+def test_advanced_details_are_opt_in_and_read_only(storage_case, monkeypatch, capsys):
+    root, work, _ = _seed(storage_case)
+    write_lock_path(root, work).write_bytes(b"legacy private synthetic payload")
+    before = _inventory(root)
+    _launch(root, monkeypatch, ["1", "1", "t", "", "b"])
+    output = capsys.readouterr().out
+    assert "Advanced Recovery Diagnostics" in output
+    assert "operator_required" in output
+    assert "SHA-256" in output
+    assert "legacy private synthetic payload" not in output
+    assert _inventory(root) == before
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("no_interruption_observed", "No interrupted save"),
+    ("review_plan", "Save a recovery review first"),
+    ("review_retained", "Review and finish recovery"),
+    ("review_prefix", "repair that file first"),
+    ("review_bundle", "Open the original review file"),
+    ("standards_required", "Standards library"),
+    ("retry_observation", "inspect again"),
+    ("operator_required", "Ask for technical help"),
+])
+def test_teacher_summary_uses_actionable_language(storage_case, kind, expected):
+    from dataclasses import replace
+
+    from concord.storage_recovery_disposition import inspect_recovery_disposition
+
+    root, work, _ = _seed(storage_case)
+    observed = inspect_recovery_disposition(root, work)
+    summary = "\n".join(recovery._summary(replace(observed, kind=kind)))
+    assert "Saved work:" in summary
+    assert "What should I do?" in summary
+    assert expected in summary
+    assert "SHA-256" not in summary
+    assert "transaction_unproven" not in summary
+    if kind == "retry_observation":
+        assert "Saved records verified" not in summary
+
+
+def test_unverified_history_never_claims_saved_work_is_intact(storage_case):
+    from dataclasses import replace
+
+    from concord.storage_recovery_disposition import inspect_recovery_disposition
+
+    root, work, _ = _seed(storage_case)
+    observed = inspect_recovery_disposition(root, work)
+    for closure in ("invalid", "blocked", "ambiguous_initial", "unstable"):
+        disposition = replace(
+            observed, kind="operator_required", reason="committed_history_unverified",
+            observation=replace(observed.observation, closure_status=closure),
+        )
+        assert "Integrity could not be confirmed" in recovery._saved_work(disposition)

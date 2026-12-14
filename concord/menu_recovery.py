@@ -19,11 +19,11 @@ from concord.menu_navigation import (
 )
 from concord.menu_prompts import (
     choose_class,
-    confirm_write,
     load_menu_standards_library,
     prompt_text,
     select_one,
     show_result,
+    show_result_with_details,
     show_technical_details,
 )
 from concord.menu_ui import clear_screen, print_menu_header, print_navigation
@@ -51,11 +51,10 @@ from concord.workflows.context import list_available_classes
 from concord.workflows.errors import ConcordWorkflowError
 
 _CUSTODY = (
-    "Proceed only with exclusive custody on this local filesystem.",
-    "Close other Concord/PDS writers; exclude legacy and remote clients.",
-    "Exclude synchronization, other devices and cloud replicas.",
-    "Do not recover against a concurrently synchronized workspace.",
-    "This is your attestation, not a filesystem or liveness verification.",
+    "Before continuing: close other apps that can change this Activity.",
+    "Stop file sync (including OneDrive) and access from other devices.",
+    "Use only a local drive. If unsure, stop and ask for technical help.",
+    "You are confirming these conditions; Concord cannot verify them.",
 )
 
 
@@ -95,31 +94,134 @@ def _context(root: Path, work: ModuleWorkRef) -> tuple[str, ...]:
     return (
         f"Workspace: {_display(root)}",
         f"Class: {work.class_id}",
-        f"Activity/work ID: {work.work_id}",
+        f"Activity ID: {work.work_id}",
+    )
+
+
+def _saved_work(reviewed: RecoveryDisposition) -> str:
+    observed = reviewed.observation
+    if not observed.stable_observation or reviewed.kind == "retry_observation":
+        return "Saved work: Could not complete a reliable check."
+    if observed.closure_status == "verified":
+        return (
+            "Saved work: Saved records verified "
+            f"(revision {observed.current_revision})."
+        )
+    if reviewed.plan is not None and reviewed.plan.current_revision is None:
+        return "Saved work: No saved revision was established by this recovery review."
+    if observed.closure_status == "empty":
+        return "Saved work: No saved revision was found."
+    return "Saved work: Integrity could not be confirmed."
+
+
+def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
+    """Explain the observed state without exposing implementation vocabulary."""
+    messages = {
+        "no_interruption_observed": (
+            "No interrupted save was found.",
+            "No recovery is needed for the state inspected.",
+            "Return to the Main Menu. This check does not guarantee "
+            "that changes can be saved.",
+        ),
+        "review_plan": (
+            "An interrupted save was found.",
+            "Concord has identified a supported recovery procedure.",
+            "Save a recovery review first. You will approve and run it separately.",
+        ),
+        "review_retained": (
+            "An approved recovery is waiting to finish.",
+            "Concord has checked the saved recovery instructions.",
+            "Review and finish recovery before trying the classroom operation again.",
+        ),
+        "review_prefix": (
+            "A previous recovery was interrupted.",
+            "Concord can finish writing an incomplete recovery file.",
+            "Review and repair that file first; finishing recovery is a separate step.",
+        ),
+        "review_bundle": (
+            "A previous recovery needs its original review file.",
+            "Concord cannot verify the saved approval without that file.",
+            "Open the original review file. If missing, ask for technical help.",
+        ),
+        "standards_required": (
+            "The Standards library is needed for this check.",
+            "Missing Standards information does not mean records are damaged.",
+            "Restore access to the applicable Standards library, then inspect again.",
+        ),
+        "retry_observation": (
+            "The storage check could not be completed reliably.",
+            "Files may have changed while Concord was inspecting them.",
+            "Close other apps, stop sync and access from other devices; "
+            "then inspect again.",
+        ),
+        "operator_required": (
+            "Technical assistance required.",
+            "Concord cannot establish a safe recovery procedure for this condition.",
+            "Do not delete files or retry the interrupted operation. "
+            "Ask for technical help.",
+        ),
+    }
+    status, problem, next_step = messages[reviewed.kind]
+    if reviewed.kind == "operator_required":
+        problem = {
+            "transaction_unproven": (
+                "Concord found an unresolved storage lock. "
+                "It cannot safely determine whether that lock can be removed."
+            ),
+            "unsupported_namespace": (
+                "Concord found files or folders it cannot safely inspect."
+            ),
+            "committed_history_unverified": (
+                "Concord could not verify the saved record history."
+            ),
+            "catalog_fence": (
+                "An unresolved lock prevents safe repair of the Activity index."
+            ),
+            "guard_unavailable": (
+                "The protection against overlapping writes is unavailable."
+            ),
+            "unexplained_material": (
+                "Concord found files it cannot safely associate with a save."
+            ),
+            "initial_state_unproven": (
+                "Concord cannot establish whether an earlier save exists."
+            ),
+            "pending_evidence_unproven": (
+                "Concord cannot verify the incomplete recovery files."
+            ),
+        }.get(reviewed.reason, problem)
+    return (
+        _saved_work(reviewed),
+        f"Status: {status}",
+        problem,
+        "",
+        "What should I do?",
+        next_step,
     )
 
 
 def _plan_lines(plan: RecoveryPlan) -> tuple[str, ...]:
     revision = (
-        str(plan.current_revision) if plan.current_revision is not None
-        else "No published revision established by this plan"
+        f"Saved revision to retain: {plan.current_revision}"
+        if plan.current_revision is not None
+        else "No saved revision was established by this plan."
     )
     return (
-        f"Committed revision: {revision}",
-        f"Reviewed preservation actions: {len(plan.actions)}",
-        "Committed academic bytes remain unchanged.",
-        "Preserved evidence is retained locally; no automatic disposal.",
-        f"Plan SHA-256: {plan.sha256}",
+        revision,
+        "Recovery protects verified saved records and keeps recovery evidence.",
+        "Original recovery plan:",
+        f"Files to preserve: {sum(a.kind == 'preserve_file' for a in plan.actions)}",
+        "Storage protections to resolve: "
+        f"{sum(a.kind == 'finalize_fence' for a in plan.actions)}",
+        "Empty folders to remove: "
+        f"{sum(a.kind == 'remove_empty_directory' for a in plan.actions)}",
     )
-
-
-def _action_lines(plan: RecoveryPlan) -> tuple[str, ...]:
-    return tuple(f"{a.kind}: {_display(a.source)}" for a in plan.actions)
 
 
 def _plan_details(plan: RecoveryPlan) -> tuple[str, ...]:
     return (
         f"Mode: {plan.mode}",
+        f"Plan SHA-256: {plan.sha256}",
         f"Snapshot SHA-256: {plan.current_snapshot_sha256 or 'none'}",
         *(f"{action.kind}: {_display(action.source)} -> "
           f"{_display(action.destination or 'empty directory')}"
@@ -128,6 +230,39 @@ def _plan_details(plan: RecoveryPlan) -> tuple[str, ...]:
           f"| bytes={e.byte_size} | SHA-256={e.sha256 or 'none'}"
           for e in plan.entries),
     )
+
+
+def confirm_write(
+    title: str,
+    expected: str,
+    lines: tuple[str, ...],
+    technical_details: tuple[str, ...],
+) -> bool:
+    """Recovery-specific confirmation; exact evidence remains available."""
+    while True:
+        clear_screen()
+        print_menu_header(title)
+        for line in lines:
+            print(line)
+        print()
+        print("T. Advanced technical details (for support)")
+        print(f"Type {expected} to confirm, or press Enter to cancel.")
+        print_navigation()
+        raw = input("Confirmation: ").strip()
+        navigation = parse_menu_navigation(raw)
+        if navigation is ConcordMenuChoice.HELP:
+            show_result("Recovery Confirmation Help", (
+                "Check the Activity, saved-work status and action shown.",
+                "Confirm only if you understand the action and can stop other access.",
+                "Press Enter at confirmation to cancel without taking that action.",
+            ))
+            continue
+        if navigation is NavigationChoice.BACK:
+            return False
+        if raw.casefold() == "t":
+            show_technical_details("Advanced Recovery Diagnostics", technical_details)
+            continue
+        return raw.casefold() == expected.casefold()
 
 
 def _prefix_details(prefix: PrefixRepair) -> tuple[str, ...]:
@@ -181,11 +316,11 @@ def _filesystem() -> Filesystem | None:
     else:
         return None
     entered = prompt_text(
-        "Local Recovery Filesystem", f"Type {expected.upper()} to attest",
-        help_text="Only local Windows NTFS or Linux ext4 is supported.",
+        "Confirm Local Drive", f"Type {expected.upper()} to confirm the drive type",
+        help_text="Use local NTFS or ext4 storage. Ask support if unsure.",
         optional=True,
         intro_lines=(
-            "Confirm the actual filesystem, not just your operating system.",
+            "Check the drive where this Activity is stored, not just your computer.",
             *_CUSTODY,
         ),
     )
@@ -212,11 +347,11 @@ def _export(
         return
     directory = Path(raw).expanduser()
     if not confirm_write(
-        "Export Recovery Review", "EXPORT REVIEW",
+        "Save Recovery Review", "SAVE REVIEW",
         (*_context(root, work), *_plan_lines(plan), f"Actor: {actor}",
-         f"Filesystem attested: {filesystem}", f"Destination: {_display(directory)}",
-         "Export only. No recovery admission or academic mutation.",
-         *_action_lines(plan), *_CUSTODY),
+         f"Local drive type: {filesystem}", f"Save to: {_display(directory)}",
+         "This saves a review file only. It does not start recovery.",
+         *_CUSTODY),
         _plan_details(plan),
     ):
         return
@@ -225,9 +360,9 @@ def _export(
     path = export_review_bundle(
         root, plan, approval, directory, standards_library=library,
     )
-    show_result("Review Bundle Saved", (
-        f"File: {_display(path)}", "Review saved; recovery has NOT been admitted.",
-        "Use Open Review Bundle to review and explicitly admit it.",
+    show_result("Review File Saved", (
+        f"File: {_display(path)}", "Review saved. Recovery has not been approved.",
+        "Recovery has not started. Choose Open Review File to approve it.",
         "Keep this private file until recovery is complete.",
     ))
 
@@ -237,8 +372,8 @@ def _open_bundle(
     reviewed: RecoveryDisposition, library: StandardsLibrary | None,
 ) -> None:
     raw = prompt_text(
-        "Open Review Bundle", "Exact private review file path",
-        help_text="Use the original exported file for this workspace and work ID.",
+        "Open Review File", "Path to the original private review file",
+        help_text="Use the original review file for this Activity and workspace.",
         optional=True,
     )
     if raw is None:
@@ -250,16 +385,14 @@ def _open_bundle(
     _require(actor == bundle.approval.actor, "recovery.menu.actor_mismatch")
     common = (
         *_context(root, work), *_plan_lines(plan), f"Actor: {actor}",
-        f"Confirm actual local filesystem: {bundle.approval.filesystem}",
-        f"Bundle SHA-256: {bundle.bundle_sha256}", *_CUSTODY,
+        f"Local drive type to confirm: {bundle.approval.filesystem}", *_CUSTODY,
     )
     if reviewed.kind == "review_plan":
         _require(plan == reviewed.plan, "recovery.menu.bundle_plan_changed")
         if not confirm_write(
-            "Admit Reviewed Recovery", "ADMIT RECOVERY",
-            (*common, "Persist authorization only. Resume is a separate action.",
-             *_action_lines(plan)),
-            _plan_details(plan),
+            "Approve Recovery", "APPROVE RECOVERY",
+            (*common, "Record approval only. This does not run recovery."),
+            (*_plan_details(plan), f"Bundle SHA-256: {bundle.bundle_sha256}"),
         ):
             return
         library = _current(root, work, state, actor, reviewed)
@@ -267,19 +400,19 @@ def _open_bundle(
             root, work, path, reviewed_bundle_sha256=bundle.bundle_sha256,
             actor=actor, exclusive_local_custody=True, standards_library=library,
         )
-        show_result("Recovery Admitted", (
-            "Authorization recorded; recovery remains pending.",
-            "Inspect again and explicitly resume. No original files removed.",
+        show_result("Recovery Approved", (
+            "Approval saved. Recovery is waiting to be run.",
+            "Choose Finish Approved Recovery when ready. No original files removed.",
         ))
     elif reviewed.kind == "review_bundle":
         prefix = prepare_exported_prefix_repair(
             root, work, path, standards_library=library,
         )
         if not confirm_write(
-            "Repair Incomplete Admission", "REPAIR PREFIX",
-            (*common, "Complete only verified missing bytes. Do not release fences.",
-             f"Repair SHA-256: {prefix.sha256}"),
-            (*_plan_details(plan), *_prefix_details(prefix)),
+            "Repair Incomplete Approval", "REPAIR FILE",
+            (*common, "Repair the incomplete approval file only. Recovery waits."),
+            (*_plan_details(plan), f"Bundle SHA-256: {bundle.bundle_sha256}",
+             *_prefix_details(prefix)),
         ):
             return
         library = _current(root, work, state, actor, reviewed)
@@ -288,9 +421,9 @@ def _open_bundle(
             reviewed_repair_sha256=prefix.sha256, actor=actor,
             exclusive_local_custody=True, standards_library=library,
         )
-        show_result("Prefix Completed", (
-            "Incomplete artifact repaired; recovery remains pending.",
-            "Inspect again before any separate resume.",
+        show_result("Incomplete File Repaired", (
+            "Incomplete file repaired; recovery remains pending.",
+            "Review the updated status before choosing Finish Approved Recovery.",
         ))
 
 
@@ -305,16 +438,15 @@ def _retained(
     _require(actor == approval.actor, "recovery.menu.actor_mismatch")
     common = (
         *_context(root, work), *_plan_lines(plan), f"Actor: {actor}",
-        f"Confirm actual local filesystem: {approval.filesystem}", *_CUSTODY,
+        f"Local drive type to confirm: {approval.filesystem}", *_CUSTODY,
     )
     if reviewed.kind == "review_prefix":
         prefix = reviewed.prefix
         if prefix is None:
             raise RecoveryPlanBlocked("recovery.menu.prefix_required")
         if not confirm_write(
-            "Complete Verified Prefix", "REPAIR PREFIX",
-            (*common, "Complete only verified missing bytes; fences remain.",
-             f"Repair SHA-256: {prefix.sha256}"),
+            "Repair Incomplete Recovery File", "REPAIR FILE",
+            (*common, "Repair only the incomplete file. Recovery stays pending."),
             (*_plan_details(plan), *_prefix_details(prefix)),
         ):
             return
@@ -323,17 +455,16 @@ def _retained(
             root, plan, approval, prefix, reviewed_repair_sha256=prefix.sha256,
             standards_library=library,
         )
-        show_result("Prefix Completed", (
-            "Incomplete artifact repaired; recovery remains pending.",
-            "Inspect again before any separate resume.",
+        show_result("Incomplete File Repaired", (
+            "Incomplete file repaired; recovery remains pending.",
+            "Review the updated status before choosing Finish Approved Recovery.",
         ))
     elif reviewed.kind == "review_retained":
         if not confirm_write(
-            "Resume Reviewed Recovery", "RESUME RECOVERY",
-            (*common, "Preserve reviewed evidence, reconcile only approved paths,",
-             "and archive the verified receipt before releasing the write gate.",
-             "This does not repeat the interrupted classroom operation.",
-             *_action_lines(plan)),
+            "Finish Approved Recovery", "FINISH RECOVERY",
+            (*common, "Keep recovery evidence and protect verified saved work.",
+             "Finish the approved recovery and save a record of the result.",
+             "This does not repeat the interrupted classroom operation."),
             _plan_details(plan),
         ):
             return
@@ -342,12 +473,14 @@ def _retained(
             root, work, reviewed_plan_sha256=plan.sha256, actor=actor,
             exclusive_local_custody=True, standards_library=library,
         )
-        show_result("Recovery Completed", (
+        show_result_with_details("Recovery Completed", (
+            "Approved recovery finished. A recovery receipt was saved.",
+            "No classroom action was retried.",
+            "Return to the Activity and check its saved state before trying again.",
+            "The Activity index may need a separate rebuild.",
+        ), (
             f"Verified receipt SHA-256: {result.completion_sha256}",
             f"Archive: {result.archive_relative_path}",
-            "Reviewed recovery is complete. No classroom action was retried.",
-            "Inspect saved Activity state before repeating any operation.",
-            "The derived catalog may require a separate rebuild.",
         ))
 
 
@@ -359,20 +492,19 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
         for line in _context(root, work):
             print(line)
         print()
-        print(reviewed.guidance)
-        print(f"Disposition: {reviewed.kind}")
-        if reviewed.plan is not None:
-            for line in _plan_lines(reviewed.plan):
-                print(line)
-        print("1. Inspect recovery details (read-only)")
+        for line in _summary(reviewed):
+            print(line)
+        print()
+        print("1. View recovery summary (read-only)")
         if reviewed.kind == "review_plan":
-            print("2. Export reviewed plan")
+            print("2. Save Recovery Review")
         if reviewed.kind in {"review_plan", "review_bundle"}:
-            print("3. Open Review Bundle")
-        if reviewed.kind in {"review_retained", "review_prefix"}:
-            print("4. Review retained recovery action")
-        if reviewed.restart is not None:
-            print(f"Recovery phase: {reviewed.restart.phase}")
+            print("3. Open Review File")
+        if reviewed.kind == "review_retained":
+            print("4. Finish Approved Recovery")
+        elif reviewed.kind == "review_prefix":
+            print("4. Repair Incomplete Recovery File")
+        print("T. Advanced technical details (for support)")
         print_navigation()
         raw = input("Select an option: ").strip()
         nav = parse_menu_navigation(raw)
@@ -381,17 +513,23 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
         try:
             if nav is ConcordMenuChoice.HELP:
                 show_result("Storage Recovery Help", (
-                    "Inspection never modifies storage. Recovery is work-scoped.",
-                    "Only reviewed actions are offered. Unproven evidence stays.",
-                    "Use protected local storage and exclude all competing writers.",
-                    "No automatic backup restoration or classroom operation retry.",
+                    "Looking at the summary does not change your saved work.",
+                    "Only supported recovery actions are shown for this Activity.",
+                    "Stop other apps, sync and other-device access before recovery.",
+                    "If you cannot proceed safely, ask for technical assistance.",
+                    "Concord does not restore backups or retry classroom work here.",
                 ))
             elif raw == "1":
-                show_technical_details("Recovery Evidence", (
+                show_result("Recovery Summary", _summary(reviewed))
+            elif raw.casefold() == "t":
+                show_technical_details("Advanced Recovery Diagnostics", (
                     *_context(root, work),
                     f"Closure: {reviewed.observation.closure_status}",
                     f"Transaction: {reviewed.observation.transaction_phase}",
                     f"Reason: {reviewed.reason}",
+                    f"Disposition: {reviewed.kind}",
+                    reviewed.guidance,
+                    "Private information. Share only with authorized support.",
                     *reviewed.observation.blockers,
                     *(f"{e.classification}: {_display(e.relative_path)} "
                       f"| bytes={e.byte_size} | SHA-256={e.sha256 or 'none'}"
@@ -411,14 +549,15 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
             if str(error):
                 show_result("Recovery Cancelled", (
                     "Attribution is unavailable or changed. Review Teacher Settings.",
-                    "No recovery action has been authorized by this review.",
+                    "No recovery action was approved in this review.",
                 ))
             return
         except (ConcordStorageError, WorkspaceRootError, OSError, ValueError):
             # A failed recovery may already have durable partial effects.
             show_result("Recovery Action Not Completed", (
-                "Recovery could not be confirmed complete. Preserve all evidence.",
-                "Reinspect before any further action. Do not clear fences manually.",
+                "Concord could not confirm that recovery finished.",
+                "Some recovery steps may already have been saved.",
+                "Inspect again before continuing. Do not delete files.",
             ))
             return
         # A changed selection must not redirect or continue the review.
@@ -445,7 +584,7 @@ def launch_recovery_menu(state: MenuSessionContext) -> None:
             return
         work = select_one(
             "Choose Activity for Recovery", works, [item.work_id for item in works],
-            help_text="IDs are used even if the Activity marker cannot be read.",
+            help_text="Activity IDs remain available even if the name cannot be read.",
             intro_lines=(f"Workspace: {_display(root)}", f"Class: {selected.class_id}"),
         )
         _require(resolve_workspace_root() == root, "recovery.menu.workspace_changed")
@@ -455,6 +594,6 @@ def launch_recovery_menu(state: MenuSessionContext) -> None:
     except (ConcordStorageError, ConcordWorkflowError, WorkspaceRootError,
             OSError, ValueError):
         show_result("Storage Recovery Unavailable", (
-            "The selected workspace or evidence could not be safely inspected.",
-            "Preserve evidence and obtain operator review before attempting recovery.",
+            "Concord could not safely inspect the selected Activity or workspace.",
+            "Do not delete files. Ask for technical help before attempting recovery.",
         ))
