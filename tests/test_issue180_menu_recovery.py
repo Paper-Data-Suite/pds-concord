@@ -168,7 +168,10 @@ def test_operator_required_does_not_offer_mutating_choices(
     _launch(root, monkeypatch, ["1", "1", "2", "3", "4", "1", "", "b"])
     assert _inventory(root) == before
     output = capsys.readouterr().out
-    assert "Technical assistance required" in output
+    assert "Recovery cannot safely proceed yet" in output
+    assert "notice left by an app" in output
+    assert "Close other Concord" in output
+    assert "R to check again" in output
     assert "Saved records verified" in output
     assert "2. Save Recovery Review" not in output
     assert "3. Open Review File" not in output
@@ -267,13 +270,13 @@ def test_advanced_details_are_opt_in_and_read_only(storage_case, monkeypatch, ca
 
 @pytest.mark.parametrize("kind,expected", [
     ("no_interruption_observed", "No interrupted save"),
-    ("review_plan", "Save a recovery review first"),
+    ("review_plan", "Choose Save Recovery Review"),
     ("review_retained", "Review and finish recovery"),
     ("review_prefix", "repair that file first"),
-    ("review_bundle", "Open the original review file"),
+    ("review_bundle", "Choose Open Review File"),
     ("standards_required", "Standards library"),
     ("retry_observation", "inspect again"),
-    ("operator_required", "Ask for technical help"),
+    ("operator_required", "steps you can take"),
 ])
 def test_teacher_summary_uses_actionable_language(storage_case, kind, expected):
     from dataclasses import replace
@@ -305,3 +308,14 @@ def test_unverified_history_never_claims_saved_work_is_intact(storage_case):
             observation=replace(observed.observation, closure_status=closure),
         )
         assert "Integrity could not be confirmed" in recovery._saved_work(disposition)
+
+
+def test_legacy_recheck_is_read_only(storage_case, monkeypatch, capsys):
+    root, work, _ = _seed(storage_case)
+    write_lock_path(root, work).write_bytes(b"unknown previous save")
+    before = _inventory(root)
+    _launch(root, monkeypatch, ["1", "1", "1", "", "r", "b"])
+    output = capsys.readouterr().out
+    assert "Pause file sync" in output
+    assert "Recovery cannot safely proceed yet" in output
+    assert _inventory(root) == before

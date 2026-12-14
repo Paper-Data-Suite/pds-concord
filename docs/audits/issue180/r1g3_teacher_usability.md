@@ -27,3 +27,10 @@ physical teacher review are mandatory. No main merge or release.
 Confirmation phrases use SAVE REVIEW, APPROVE RECOVERY, REPAIR FILE and
 FINISH RECOVERY; exact typed confirmation remains mandatory. Default
 review shows counts of preservation, protection and empty-folder actions.
+
+Teacher clarification: usability means guided problem solving, not just
+translated diagnostics. Provide state-specific steps, read-only recheck,
+explain an unresolved save notice without requiring lock knowledge, and
+show why a persistent unproven condition cannot be repaired here. Never
+ask a teacher to select a canonical revision by date alone. One added
+read-only recheck witness. No backup restoration implemented.

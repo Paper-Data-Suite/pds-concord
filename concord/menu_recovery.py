@@ -53,7 +53,7 @@ from concord.workflows.errors import ConcordWorkflowError
 _CUSTODY = (
     "Before continuing: close other apps that can change this Activity.",
     "Stop file sync (including OneDrive) and access from other devices.",
-    "Use only a local drive. If unsure, stop and ask for technical help.",
+    "Use only a local drive. Do not continue if you cannot confirm this.",
     "You are confirming these conditions; Concord cannot verify them.",
 )
 
@@ -126,7 +126,7 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         "review_plan": (
             "An interrupted save was found.",
             "Concord has identified a supported recovery procedure.",
-            "Save a recovery review first. You will approve and run it separately.",
+            "Choose Save Recovery Review. Concord will guide you through recovery.",
         ),
         "review_retained": (
             "An approved recovery is waiting to finish.",
@@ -141,7 +141,7 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         "review_bundle": (
             "A previous recovery needs its original review file.",
             "Concord cannot verify the saved approval without that file.",
-            "Open the original review file. If missing, ask for technical help.",
+            "Choose Open Review File and locate the folder where you saved the review.",
         ),
         "standards_required": (
             "The Standards library is needed for this check.",
@@ -155,18 +155,17 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
             "then inspect again.",
         ),
         "operator_required": (
-            "Technical assistance required.",
-            "Concord cannot establish a safe recovery procedure for this condition.",
-            "Do not delete files or retry the interrupted operation. "
-            "Ask for technical help.",
+            "Recovery cannot safely proceed yet.",
+            "Concord has not found enough information to repair this Activity.",
+            "Choose 1 for steps you can take without changing your saved work.",
         ),
     }
     status, problem, next_step = messages[reviewed.kind]
     if reviewed.kind == "operator_required":
         problem = {
             "transaction_unproven": (
-                "Concord found an unresolved storage lock. "
-                "It cannot safely determine whether that lock can be removed."
+                "Concord found a notice left by an app that was saving this Activity. "
+                "It cannot tell whether the app finished or is still using the files."
             ),
             "unsupported_namespace": (
                 "Concord found files or folders it cannot safely inspect."
@@ -175,10 +174,11 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
                 "Concord could not verify the saved record history."
             ),
             "catalog_fence": (
-                "An unresolved lock prevents safe repair of the Activity index."
+                "Another save may be using the Activity list. "
+                "Concord cannot safely update that list yet."
             ),
             "guard_unavailable": (
-                "The protection against overlapping writes is unavailable."
+                "Concord cannot confirm that two apps will not save over each other."
             ),
             "unexplained_material": (
                 "Concord found files it cannot safely associate with a save."
@@ -198,6 +198,76 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         "What should I do?",
         next_step,
     )
+
+
+def _next_steps(reviewed: RecoveryDisposition) -> tuple[str, ...]:
+    """Offer concrete troubleshooting without unsupported repair."""
+    stop_other_access = (
+        "1. Close other Concord and Paper Data Suite windows on this computer.",
+        "2. Close any copies on other computers using this workspace.",
+        "3. Pause file sync (for example, OneDrive) on every affected device.",
+        "4. Return here and choose R to check again.",
+    )
+    if reviewed.kind == "operator_required":
+        if reviewed.reason in {
+            "transaction_unproven", "catalog_fence", "guard_unavailable",
+            "unsupported_namespace",
+        }:
+            return (
+                *stop_other_access,
+                "If the warning remains, Concord cannot safely repair it here.",
+                "Keep your saved work and any backup copies. Do not delete files.",
+                "Use T only if someone helping you needs the technical details.",
+            )
+        if reviewed.reason == "pending_evidence_unproven":
+            return (
+                "1. Look for the review file you saved before starting recovery.",
+                "2. Keep that file and the Activity folder unchanged.",
+                "3. Choose R to check again after closing other apps and pausing sync.",
+                "If recovery is still blocked, the original files must be examined.",
+            )
+        return (
+            "1. Check that you selected the intended class, Activity and workspace.",
+            "2. Look for a known-good backup from before the failed save.",
+            "3. Keep both the current workspace and backup unchanged.",
+            "Do not replace current files or choose a newer file by date alone.",
+            "Concord cannot safely restore a backup from this screen.",
+        )
+    if reviewed.kind == "retry_observation":
+        return stop_other_access
+    if reviewed.kind == "review_plan":
+        return (
+            "1. Choose 2 to save a small review file in a private local folder.",
+            "2. Choose 3 to open that review and approve the proposed recovery.",
+            "3. Choose 4 to finish recovery.",
+            "Check the Activity before repeating the classroom operation.",
+        )
+    if reviewed.kind == "review_bundle":
+        return (
+            "1. Choose 3 and locate the original recovery review file.",
+            "2. Concord checks that it matches this Activity and recovery.",
+            "3. Follow the repair instructions if the review is accepted.",
+            "If the file is missing, look in your other private review folders.",
+        )
+    if reviewed.kind == "review_prefix":
+        return (
+            "1. Choose 4 to repair the incomplete recovery file.",
+            "2. Read the result. Your approved recovery still needs to finish.",
+            "3. Choose 4 again when Finish Approved Recovery is shown.",
+        )
+    if reviewed.kind == "review_retained":
+        return (
+            "1. Choose 4 to review and finish the approved recovery.",
+            "2. Check the saved Activity before repeating the classroom operation.",
+        )
+    if reviewed.kind == "standards_required":
+        return (
+            "1. Return to the Main Menu and check Workspace Settings.",
+            "2. Make sure this workspace's original Standards library is available.",
+            "3. Return to Storage Recovery and check again.",
+            "Do not substitute an unrelated Standards library.",
+        )
+    return ("Return to the Main Menu. No recovery action is needed for this check.",)
 
 
 def _plan_lines(plan: RecoveryPlan) -> tuple[str, ...]:
@@ -495,7 +565,7 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
         for line in _summary(reviewed):
             print(line)
         print()
-        print("1. View recovery summary (read-only)")
+        print("1. Show me what to do next (read-only)")
         if reviewed.kind == "review_plan":
             print("2. Save Recovery Review")
         if reviewed.kind in {"review_plan", "review_bundle"}:
@@ -504,6 +574,7 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
             print("4. Finish Approved Recovery")
         elif reviewed.kind == "review_prefix":
             print("4. Repair Incomplete Recovery File")
+        print("R. Check again (read-only)")
         print("T. Advanced technical details (for support)")
         print_navigation()
         raw = input("Select an option: ").strip()
@@ -516,11 +587,13 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
                     "Looking at the summary does not change your saved work.",
                     "Only supported recovery actions are shown for this Activity.",
                     "Stop other apps, sync and other-device access before recovery.",
-                    "If you cannot proceed safely, ask for technical assistance.",
+                    "Choose 1 for steps that fit the current recovery condition.",
                     "Concord does not restore backups or retry classroom work here.",
                 ))
             elif raw == "1":
-                show_result("Recovery Summary", _summary(reviewed))
+                show_result("What To Do Next", _next_steps(reviewed))
+            elif raw.casefold() == "r":
+                continue
             elif raw.casefold() == "t":
                 show_technical_details("Advanced Recovery Diagnostics", (
                     *_context(root, work),
@@ -548,7 +621,8 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
         except CancelMenuAction as error:
             if str(error):
                 show_result("Recovery Cancelled", (
-                    "Attribution is unavailable or changed. Review Teacher Settings.",
+                    "Concord could not confirm who is approving this recovery.",
+                    "Return to the Main Menu and review option 8, Teacher Settings.",
                     "No recovery action was approved in this review.",
                 ))
             return
@@ -595,5 +669,5 @@ def launch_recovery_menu(state: MenuSessionContext) -> None:
             OSError, ValueError):
         show_result("Storage Recovery Unavailable", (
             "Concord could not safely inspect the selected Activity or workspace.",
-            "Do not delete files. Ask for technical help before attempting recovery.",
+            "Check Workspace Settings and the selected Activity. Do not delete files.",
         ))
