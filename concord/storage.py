@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -50,6 +51,7 @@ from concord.storage_models import (
 from concord.storage_paths import (
     canonical_guard_path,
     current_snapshot_path,
+    derived_path,
     locks_path,
     record_revision_path,
     record_revisions_path,
@@ -91,16 +93,38 @@ def _sha(data: bytes) -> str:
 
 
 def _require_no_symlink_ancestors(path: Path) -> None:
-    for ancestor in (path, *path.parents):
+    """Inspect lexical ancestors before following them (including junctions)."""
+    for ancestor in reversed((path, *path.parents)):
         try:
-            if ancestor.is_symlink():
-                raise ConcordStorageIntegrityError(
-                    f"canonical path traverses a symlink: {ancestor}"
-                )
+            value = ancestor.lstat()
+        except FileNotFoundError:
+            # Descendants of an absent directory cannot yet exist.
+            return
         except OSError as error:
             raise ConcordStorageReadError(
                 f"could not inspect canonical path {ancestor}: {error}"
             ) from error
+        if _is_reparse_or_link(value):
+            raise ConcordStorageIntegrityError(
+                f"canonical path traverses a symlink or reparse point: {ancestor}"
+            )
+        if ancestor != path and not stat.S_ISDIR(value.st_mode):
+            raise ConcordStorageIntegrityError(
+                f"canonical path has a non-directory ancestor: {ancestor}"
+            )
+
+
+def _require_lexical_workspace_root(workspace_root: str | Path) -> None:
+    # Core resolves the configured workspace root. Check the supplied spelling
+    # first, so a junction at that boundary cannot disappear during resolution.
+    raw = Path(os.path.expandvars(os.path.expanduser(os.fspath(workspace_root))))
+    if not raw.is_absolute():
+        raw = Path.cwd() / raw
+    if ".." in raw.parts:
+        raise ConcordStorageIntegrityError(
+            "canonical workspace path must not contain parent traversal."
+        )
+    _require_no_symlink_ancestors(raw)
 
 
 def require_regular_nonsymlink_file(
@@ -734,6 +758,7 @@ def _write_exclusive(path: Path, data: bytes) -> None:
 def _require_safe_storage_directories(
     workspace_root: str | Path, work: ModuleWorkRef
 ) -> None:
+    _require_lexical_workspace_root(workspace_root)
     root = resolve_workspace_root(workspace_root)
     canonical_work = work_root(root, work)
     try:
@@ -749,10 +774,63 @@ def _require_safe_storage_directories(
         records_path(root, work),
         snapshots_path(root, work),
         locks_path(root, work),
+        derived_path(root, work),
     ):
-        if path.exists() and (path.is_symlink() or not path.is_dir()):
+        _require_no_symlink_ancestors(path)
+        try:
+            value = path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise ConcordStorageReadError(
+                f"could not inspect storage directory {path}: {error}"
+            ) from error
+        if _is_reparse_or_link(value) or not stat.S_ISDIR(value.st_mode):
             raise ConcordStorageIntegrityError(
                 f"canonical storage directory is unsafe: {path}"
+            )
+
+
+def _require_safe_mutation_namespace(
+    workspace_root: str | Path, work: ModuleWorkRef
+) -> None:
+    """Preflight existing mutation paths without following redirected entries.
+
+    This is a local-custody check, not protection against a hostile concurrent
+    namespace replacement. Repeat under the cooperating canonical guard.
+    """
+    _require_safe_storage_directories(workspace_root, work)
+    state = state_path(workspace_root, work)
+    for name in ("work.json", "current.json", "derived/catalog.sqlite"):
+        _require_no_symlink_ancestors(state / name)
+    # Inspect canonical trees before any mkdir or fence creation, including
+    # nested record identities. Do not traverse recovery archives, pointer
+    # temporaries or unrelated work directories.
+    pending = [state / "records", state / "snapshots"]
+    while pending:
+        path = pending.pop()
+        try:
+            value = path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise ConcordStorageReadError(
+                f"could not inspect canonical path {path}: {error}"
+            ) from error
+        if _is_reparse_or_link(value):
+            raise ConcordStorageIntegrityError(
+                f"canonical namespace contains a symlink or reparse point: {path}"
+            )
+        if stat.S_ISDIR(value.st_mode):
+            try:
+                pending.extend(path.iterdir())
+            except OSError as error:
+                raise ConcordStorageReadError(
+                    f"could not enumerate canonical directory {path}: {error}"
+                ) from error
+        elif not stat.S_ISREG(value.st_mode):
+            raise ConcordStorageIntegrityError(
+                f"canonical namespace contains an unsupported object: {path}"
             )
 
 
@@ -837,6 +915,7 @@ def _publish(path: Path, data: bytes) -> None:
             target.write(data)
             target.flush()
             os.fsync(target.fileno())
+        _require_no_symlink_ancestors(path)
         os.replace(temp, path)
         temp = None
     except OSError as error:
@@ -948,6 +1027,7 @@ def commit_record_batch(
         raise ConcordStorageValidationError(
             "expected_snapshot_revision must be a positive integer or None."
         )
+    _require_lexical_workspace_root(workspace_root)
     status = inspect_workspace_root(workspace_root)
     if not status.exists or not status.is_dir or not status.is_writable:
         raise ConcordStorageWriteError(
@@ -961,7 +1041,7 @@ def commit_record_batch(
         ) from error
     if metadata.class_id != work.class_id:
         raise ConcordStorageValidationError("Core class identity mismatch.")
-    _require_safe_storage_directories(status.root, work)
+    _require_safe_mutation_namespace(status.root, work)
     lock_dir = locks_path(status.root, work)
     lock_dir.mkdir(parents=True, exist_ok=True)
     _require_safe_storage_directories(status.root, work)
@@ -971,7 +1051,7 @@ def commit_record_batch(
     result: ConcordStorageCommitResult | None = None
     try:
         with exclusive_local_guard(canonical_guard_path(status.root, work)):
-            _require_safe_storage_directories(status.root, work)
+            _require_safe_mutation_namespace(status.root, work)
             result = _commit_record_batch_under_guard(
                 status.root,
                 work,

@@ -15,7 +15,8 @@ from pds_core.routing_models import ModuleWorkRef
 from concord.storage import (
     _fsync_directory_if_supported,
     _require_no_pending_transaction,
-    _require_safe_storage_directories,
+    _require_no_symlink_ancestors,
+    _require_safe_mutation_namespace,
     _validate_canonical_write_history,
     list_record_identities,
     list_record_revisions,
@@ -116,23 +117,17 @@ def source_inventory_digest(inventory: tuple[tuple[str, int, str], ...]) -> str:
 
 
 def rebuild_catalog(workspace_root: str | Path, work: ModuleWorkRef) -> Path:
-    target = catalog_path(workspace_root, work)
-    for ancestor in (target, *target.parents):
-        if ancestor.is_symlink():
-            raise ConcordCatalogSourceError(
-                f"catalog path traverses a symlink: {ancestor}"
-            )
     # Use the same work-qualified exclusion object as canonical commits.
     # Preserve both durable fences; acquiring a kernel lock does not prove
     # that an interrupted or legacy operation is safe to reconcile.
     result: Path | None = None
     try:
-        _require_safe_storage_directories(workspace_root, work)
+        _require_safe_mutation_namespace(workspace_root, work)
         load_work_marker(workspace_root, work)
         guard = canonical_guard_path(workspace_root, work)
         guard.parent.mkdir(parents=True, exist_ok=True)
         with exclusive_local_guard(guard):
-            _require_safe_storage_directories(workspace_root, work)
+            _require_safe_mutation_namespace(workspace_root, work)
             _require_no_pending_transaction(workspace_root, work)
             fence = write_lock_path(workspace_root, work)
             if fence.exists() or fence.is_symlink():
@@ -171,6 +166,7 @@ def _rebuild_catalog_under_guard(
 ) -> Path:
     """Build a derived catalog while the caller holds canonical exclusion."""
     target = catalog_path(workspace_root, work)
+    _require_no_symlink_ancestors(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     lock = catalog_lock_path(workspace_root, work)
     acquired = False
@@ -213,6 +209,7 @@ def _rebuild_catalog_under_guard(
                 key = (ref.record_kind, ref.record_id, ref.record_revision)
                 selected.setdefault(key, []).append(snapshot_revision)
                 digests[key] = ref.sha256
+        _require_no_symlink_ancestors(target)
         fd, name = tempfile.mkstemp(
             prefix=".catalog.sqlite.", suffix=".tmp", dir=target.parent
         )
@@ -307,6 +304,7 @@ def _rebuild_catalog_under_guard(
             raise ConcordCatalogConflictError(
                 "canonical source changed during catalog rebuild."
             )
+        _require_no_symlink_ancestors(target)
         os.replace(temporary, target)
         installed = True
         temporary = None
