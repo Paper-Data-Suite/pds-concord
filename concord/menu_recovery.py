@@ -29,6 +29,10 @@ from concord.menu_prompts import (
 )
 from concord.menu_ui import clear_screen, print_menu_header, print_navigation
 from concord.storage_errors import ConcordStorageError
+from concord.storage_recovered_draft import (
+    create_recovered_draft,
+    prepare_recovered_draft,
+)
 from concord.storage_recovery_bundle import (
     ReviewBundle,
     admit_exported_review,
@@ -199,6 +203,8 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
                 "Concord cannot verify the incomplete recovery files."
             ),
         }.get(reviewed.reason, problem)
+    if _draft_available(reviewed):
+        next_step = "Choose 5 to see whether a new draft can be created safely."
     return (
         _saved_work(reviewed),
         f"Status: {status}",
@@ -218,6 +224,14 @@ def _next_steps(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         "4. Return here and choose R to check again.",
     )
     if reviewed.kind == "operator_required":
+        if _draft_available(reviewed):
+            return (
+                "1. Keep the original Activity and its files unchanged.",
+                "2. Choose 5 to check for a complete setup for a new draft.",
+                "3. Review the proposed setup before creating the draft.",
+                "A draft does not establish whether the original save finished.",
+                "If the setup cannot be verified, keep all files and backups.",
+            )
         if reviewed.reason in {
             "transaction_unproven", "catalog_fence", "guard_unavailable",
             "unsupported_namespace",
@@ -644,6 +658,86 @@ def _retained(
         ))
 
 
+def _draft_available(reviewed: RecoveryDisposition) -> bool:
+    return (
+        reviewed.kind == "operator_required"
+        and reviewed.reason == "initial_state_unproven"
+        and reviewed.observation.transaction_phase == "publication_attempted"
+    )
+
+
+def _review_draft(
+    root: Path, work: ModuleWorkRef, state: MenuSessionContext,
+    reviewed: RecoveryDisposition,
+) -> None:
+    actor = _actor(state)
+    library = load_menu_standards_library(root)
+    try:
+        draft = prepare_recovered_draft(
+            root, work, actor, standards_library=library,
+        )
+    except RecoveryPlanBlocked:
+        show_result("Recovered Draft Unavailable", (
+            "Concord could not verify a complete first Activity and Session setup.",
+            "If Standards were used, restore the original Standards library.",
+            "Keep the original Activity unchanged. Do not delete any files.",
+        ))
+        return
+    filesystem = _filesystem()
+    if filesystem is None:
+        return
+    if not confirm_write(
+        "Create a Recovered Draft", "CREATE DRAFT",
+        (*_context(root, work),
+         "Concord verified a complete first Activity and Session setup.",
+         "It cannot confirm that the original save finished.",
+         f"New Activity: {_display(draft.activity.title)}",
+         f"New Activity ID: {draft.target.work_id}",
+         f"First Session: {_display(draft.session.label or 'Session 1')}",
+         f"Description: {_display(draft.activity.description or '(none)')}",
+         f"Activity type: {draft.activity.activity_type}",
+         f"Scoring: {draft.activity.scoring_orientation}",
+         f"Standards profile: {draft.activity.standards_profile_id or '(none)'}",
+         "Focus Standards: "
+         + (", ".join(draft.activity.focus_standard_ids) or "(none)"),
+         "The new Activity is a teacher-restricted draft with a planned Session.",
+         "No old schedules, notes, external links or operating history are copied.",
+         "The original Activity and all of its files stay unchanged.",
+         "Check the new draft before using it. This is not a backup restore.",
+         *_CUSTODY),
+        (f"Review SHA-256: {draft.sha256}",
+         f"Source evidence SHA-256: {draft.source_evidence_sha256}",
+         f"Candidate snapshot SHA-256: {draft.source_snapshot_sha256}",
+         f"Actor: {actor}"),
+    ):
+        return
+    _current(root, work, state, actor, reviewed)
+    library = load_menu_standards_library(root)
+    approval = RecoveryApproval(draft.sha256, actor, True, True, filesystem)
+    try:
+        result = create_recovered_draft(
+            root, draft, approval, standards_library=library,
+        )
+    except (ConcordStorageError, OSError, ValueError):
+        show_result("Recovered Draft Not Confirmed", (
+            "Concord could not confirm that the new draft was created.",
+            f"Check Activity ID: {draft.target.work_id}",
+            "If that Activity exists, inspect it in Storage Recovery before retrying.",
+            "If it does not exist, return here and review the draft again.",
+            "Do not delete either Activity or any recovery files.",
+        ))
+        return
+    show_result_with_details("Recovered Draft Available", (
+        "Concord found the previously created draft."
+        if result.already_created else "Concord created a new independent draft.",
+        "The original save is still unverified and its files are unchanged.",
+        f"Open an Activity: {_display(draft.activity.title)}",
+        f"Activity ID: {result.target.work_id}",
+        "Check the setup before planning or collecting classroom work.",
+    ), (f"Review SHA-256: {result.review_sha256}",
+        f"First saved snapshot SHA-256: {result.initial_snapshot_sha256}"))
+
+
 def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> None:
     while True:
         reviewed, library = _inspect(root, work)
@@ -664,6 +758,8 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
             print("4. Finish Approved Recovery")
         elif reviewed.kind == "review_prefix":
             print("4. Repair Incomplete Recovery File")
+        if _draft_available(reviewed):
+            print("5. Review a possible recovered draft")
         print("R. Check again (read-only)")
         print("T. Advanced technical details (for support)")
         print_navigation()
@@ -708,6 +804,8 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
                 _open_bundle(root, work, state, reviewed, library)
             elif raw == "4" and reviewed.kind in {"review_retained", "review_prefix"}:
                 _retained(root, work, state, reviewed)
+            elif raw == "5" and _draft_available(reviewed):
+                _review_draft(root, work, state, reviewed)
         except CancelMenuAction as error:
             if str(error):
                 show_result("Recovery Cancelled", (

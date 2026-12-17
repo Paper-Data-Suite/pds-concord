@@ -1341,8 +1341,28 @@ def launch_activity_context_menu(
             pause_for_user()
 
 
+def _openable_after_storage_failure(
+    root: Path, classes: tuple[ClassSummary, ...],
+) -> tuple[tuple[ActivitySummary, ...], tuple[str, ...]]:
+    """Isolate unreadable Activities for this picker only; report every omission."""
+    from concord.menu_recovery import _existing_work
+
+    available: list[ActivitySummary] = []
+    unavailable: list[str] = []
+    for classroom in classes:
+        for work in _existing_work(root, classroom.class_id):
+            try:
+                available.append(show_activity(
+                    work.class_id, work.work_id, workspace_root=root,
+                ).summary)
+            except (ConcordStorageError, ConcordWorkflowError):
+                unavailable.append(f"{work.class_id} / {work.work_id}")
+    return tuple(available), tuple(unavailable)
+
+
 def select_activity() -> ActivitySummary | None:
     """Select one Activity from a paginated compact list."""
+    unavailable: tuple[str, ...] = ()
     try:
         root = resolve_read_workspace_root()
         classes: tuple[ClassSummary, ...]
@@ -1364,8 +1384,11 @@ def select_activity() -> ActivitySummary | None:
             print()
             pause_for_user()
             return None
-        activities = list_activities(workspace_root=root)
-    except (ConcordWorkflowError, WorkspaceRootError) as error:
+        try:
+            activities = list_activities(workspace_root=root)
+        except (ConcordStorageError, ConcordWorkflowError):
+            activities, unavailable = _openable_after_storage_failure(root, classes)
+    except (ConcordStorageError, ConcordWorkflowError, WorkspaceRootError) as error:
         clear_screen()
         print_menu_header("Open an Activity")
         print(f"Activities could not be loaded: {error}")
@@ -1376,6 +1399,10 @@ def select_activity() -> ActivitySummary | None:
         clear_screen()
         print_menu_header("Open an Activity")
         print("No Concord Activities are available yet.")
+        if unavailable:
+            print("Unavailable Activities (use Storage Recovery):")
+            for item in unavailable:
+                print(f"  {item}")
         print()
         pause_for_user()
         return None
@@ -1384,6 +1411,11 @@ def select_activity() -> ActivitySummary | None:
     while True:
         clear_screen()
         print_menu_header("Open an Activity")
+        if unavailable:
+            print("Unavailable Activities (use Storage Recovery):")
+            for item in unavailable:
+                print(f"  {item}")
+            print()
         page = page_items(activities, page_index)
         for index, activity in enumerate(page, start=1):
             print(
