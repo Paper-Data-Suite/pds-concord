@@ -153,7 +153,9 @@ def test_partial_success_reports_commit_identity_without_paths(
     )
     output = capsys.readouterr().out
     ordinary = output.split(CLEAR)[1]
-    assert "The Activity was committed" in ordinary
+    assert "Concord recorded publication of the Activity changes" in ordinary
+    assert "9. Storage Recovery" in ordinary
+    assert "could not confirm" in ordinary
     assert "Snapshot:" not in ordinary
     assert "Snapshot SHA-256:" not in ordinary
     assert "Technical Details" in ordinary

@@ -39,8 +39,13 @@ from concord.menu_ui import (
 from concord.models import EffectiveContext
 from concord.storage_errors import (
     ConcordStorageConflictError,
+    ConcordStorageIntegrityError,
     ConcordStoragePartialSuccessError,
+    ConcordStorageReadError,
+    ConcordStorageRecoveryRequiredError,
+    ConcordStorageWriteError,
 )
+from concord.storage_recovery_guard import RecoveryGuardBusy, RecoveryGuardUnavailable
 from concord.workflows import (
     ClassSummary,
     ConcordWorkflowValidationError,
@@ -245,17 +250,76 @@ def prompt_conflict_reload() -> bool:
         pause_for_user()
 
 
+def storage_recovery_guidance(
+    error: BaseException,
+) -> tuple[str, tuple[str, ...]] | None:
+    """Translate typed storage outcomes, including explicit workflow causes."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    recovery_steps = (
+        "Return to the Main Menu and choose 9. Storage Recovery.",
+        "Select this Activity and check its saved state before another write.",
+        "Keep all existing files. Do not repeat the classroom action yet.",
+    )
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ConcordStoragePartialSuccessError):
+            outcome = (
+                "Concord recorded publication of the Activity changes, "
+                "but could not confirm that all save steps finished."
+                if current.pointer_published else
+                "Concord could not confirm that the requested changes were saved. "
+                "Some files may already have been written."
+            )
+            return "Activity Save Needs Review", (outcome, *recovery_steps)
+        if isinstance(current, RecoveryGuardBusy):
+            return "Activity Save May Be In Progress", (
+                "Another app may be saving this Activity, or access may be blocked.",
+                "This attempt did not obtain permission to save the Activity.",
+                "Wait for the other operation to finish. Close other Concord apps "
+                "and stop sync and access from other devices.",
+                "Reopen the Activity and check the saved state before trying again.",
+                "If access remains blocked, choose 9. Storage Recovery "
+                "from the Main Menu.",
+                "Do not delete files or force another save.",
+            )
+        if isinstance(current, ConcordStorageRecoveryRequiredError):
+            return "Activity Recovery Required", (
+                "An earlier save or recovery left files that need checking.",
+                "Concord refused another save; the saved state must be checked.",
+                *recovery_steps,
+            )
+        if isinstance(current, RecoveryGuardUnavailable):
+            return "Activity Storage Access Unavailable", (
+                "Concord could not establish safe access to save this Activity.",
+                "Check the workspace location and stop other apps and file sync.",
+                *recovery_steps,
+            )
+        if isinstance(current, (ConcordStorageIntegrityError, ConcordStorageReadError)):
+            return "Activity Saved State Unverified", (
+                "Concord could not verify the required saved records.",
+                "This does not establish that earlier classroom work was lost.",
+                *recovery_steps,
+            )
+        if (
+            isinstance(current, ConcordStorageWriteError)
+            and not isinstance(current, ConcordStorageConflictError)
+        ):
+            return "Activity Save Needs Review", (
+                "Concord could not confirm that the requested save finished.",
+                *recovery_steps,
+            )
+        # Explicit causes only; implicit context may be unrelated to this failure.
+        current = current.__cause__
+    return None
+
+
 def show_partial_success(error: ConcordStoragePartialSuccessError) -> None:
     """Acknowledge a partial outcome; inspect exact storage metadata on request."""
-    outcome = (
-        "The Activity was committed, but follow-up work was incomplete."
-        if error.pointer_published
-        else "The Activity was not published as the current snapshot."
-    )
-    guidance = (
-        "Review canonical storage before retrying this action.",
-        "Do not resubmit the original action automatically.",
-    )
+    translated = storage_recovery_guidance(error)
+    assert translated is not None
+    _, lines = translated
+    outcome, *guidance = lines
     details: list[str] = []
     if error.snapshot_revision is not None:
         details.append(f"Snapshot: {error.snapshot_revision}")
@@ -315,6 +379,13 @@ def handle_write_error(
     error_title: str,
 ) -> None:
     """Translate write conflicts/partial success at the teacher-menu boundary."""
+    if isinstance(error, ConcordStoragePartialSuccessError):
+        show_partial_success(error)
+        return
+    translated = storage_recovery_guidance(error)
+    if translated is not None:
+        show_result(*translated)
+        return
     if isinstance(error, ConcordStorageConflictError):
         if prompt_conflict_reload():
             try:
@@ -330,9 +401,6 @@ def handle_write_error(
                         "The original action was not retried.",
                     ),
                 )
-        return
-    if isinstance(error, ConcordStoragePartialSuccessError):
-        show_partial_success(error)
         return
     show_result(error_title, (str(error),))
 

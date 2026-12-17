@@ -34,6 +34,7 @@ from concord.storage_errors import (
     ConcordStorageNotFoundError,
     ConcordStoragePartialSuccessError,
     ConcordStorageReadError,
+    ConcordStorageRecoveryRequiredError,
     ConcordStorageValidationError,
     ConcordStorageWriteError,
 )
@@ -859,16 +860,18 @@ def _require_no_pending_transaction(root: str | Path, work: ModuleWorkRef) -> No
     # Only the guarded finalizer may archive it; ordinary writers do not
     # interpret a receipt as permission to bypass the active gate.
     if _path_present(work_root(root, work) / "state" / "recovery"):
-        raise ConcordStorageConflictError(
+        raise ConcordStorageRecoveryRequiredError(
             "Pending recovery journal requires reviewed reconciliation."
         )
     archive = work_root(root, work) / "state" / "recovery-history"
     if _path_present(archive):
         info = archive.lstat()
         if _is_reparse_or_link(info) or not archive.is_dir():
-            raise ConcordStorageConflictError("Unsafe recovery archive namespace.")
+            raise ConcordStorageRecoveryRequiredError(
+                "Unsafe recovery archive namespace."
+            )
     if any(_path_present(path) for path in _transaction_evidence_paths(root, work)):
-        raise ConcordStorageConflictError(
+        raise ConcordStorageRecoveryRequiredError(
             "Unresolved transaction evidence requires reviewed reconciliation."
         )
 
@@ -1112,7 +1115,7 @@ def _commit_record_batch_under_guard(
 
             _fsync_directory_if_supported(lock.parent)
         except FileExistsError as error:
-            raise ConcordStorageConflictError(
+            raise ConcordStorageRecoveryRequiredError(
                 f"Concord write lock already exists: {lock}"
             ) from error
         except OSError as error:

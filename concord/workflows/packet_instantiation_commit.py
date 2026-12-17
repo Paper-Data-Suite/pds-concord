@@ -28,8 +28,13 @@ from concord.models import (
     TemplateVersion,
 )
 from concord.storage import commit_record_batch, load_current_record_graph
-from concord.storage_errors import ConcordStorageConflictError, ConcordStorageError
+from concord.storage_errors import (
+    ConcordStorageConflictError,
+    ConcordStorageError,
+    ConcordStorageRecoveryRequiredError,
+)
 from concord.storage_models import ConcordLoadedRecordGraph
+from concord.storage_recovery_guard import RecoveryGuardBusy
 from concord.workflows.artifact_page import (
     concord_route_registration,
     reconcile_concord_route_registration,
@@ -173,6 +178,8 @@ def commit_packet_instantiation(
             standards_library=_standards(root),
         )
     except ConcordStorageConflictError as error:
+        if isinstance(error, (RecoveryGuardBusy, ConcordStorageRecoveryRequiredError)):
+            raise
         raise ConcordWorkflowConflictError(
             "Activity state changed after Packet generation review."
         ) from error

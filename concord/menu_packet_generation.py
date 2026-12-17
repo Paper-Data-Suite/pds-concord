@@ -27,6 +27,7 @@ from concord.menu_prompts import (
     select_one,
     show_result,
     show_result_with_details,
+    storage_recovery_guidance,
 )
 from concord.menu_teacher_history import (
     distinguish_equal_labels,
@@ -91,6 +92,36 @@ from concord.workflows.packet_rendering import (
 )
 
 
+def _show_packet_storage_problem(error: Exception) -> bool:
+    translated = storage_recovery_guidance(error)
+    if translated is None:
+        return False
+    title, lines = translated
+    progress: tuple[str, ...] = ()
+    if isinstance(error, PacketInstantiationPartialSuccessError):
+        progress = (
+            "Packet preparation previously saved some progress.",
+            f"Routes checked: {error.result.routes_verified}/"
+            f"{error.result.routes_expected}.",
+            "Check the existing generation after resolving the save problem.",
+        )
+    elif isinstance(error, PacketRenderPartialSuccessError):
+        progress = (
+            "A printable PDF was saved before the Activity save problem.",
+            "Keep that PDF. Its existence does not confirm all Activity changes.",
+        )
+    elif isinstance(error, (
+        PacketGenerationRenderPartialSuccessError,
+        PacketGenerationLifecyclePartialSuccessError,
+    )):
+        progress = (
+            f"Printable PDFs completed: {len(error.completed)}.",
+            "Keep completed PDFs. They do not confirm all Activity changes.",
+        )
+    show_result(title, (*progress, *lines))
+    return True
+
+
 def launch_packet_generation_menu(
     activity: ActivitySummary,
     state: MenuSessionContext,
@@ -153,7 +184,8 @@ def _help(activity: ActivitySummary) -> None:
     print("The preview shows exact counts and diagnostics.")
     print("Technical Details shows the review digest.")
     print("Type GENERATE only after reviewing the resolved generation.")
-    print("A retry reuses durable Packet, Artifact, Page, and route identities.")
+    print("Retry an existing generation only after checking its saved Activity.")
+    print("Use Storage Recovery first when an Activity save is interrupted.")
     print("Use complete-generation render/reprint for the ordinary class-set workflow.")
     print("Reprint never allocates a replacement route for an existing Packet.")
     print()
@@ -290,6 +322,8 @@ def _generate(
     except (ReturnToMainMenu, QuitPDS):
         raise
     except PacketInstantiationPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Generation Partial Success",
             (
@@ -300,10 +334,16 @@ def _generate(
                     f"Routes: {error.result.routes_verified}/"
                     f"{error.result.routes_expected}"
                 ),
-                "Use Resume incomplete route preparation before regenerating.",
+                (
+                    "Use Resume incomplete route preparation for this generation."
+                    if error.stage == "route_reconciliation" else
+                    "Check the saved Activity before continuing this generation."
+                ),
             ),
         )
     except PacketGenerationRenderPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Rendering Partial Success",
             (
@@ -313,17 +353,31 @@ def _generate(
                 "Use Render / reprint for any incomplete Packet Instance.",
             ),
         )
+    except PacketGenerationLifecyclePartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
+        show_result(
+            "Packet Generation Lifecycle Incomplete",
+            (
+                f"Completed PDFs: {len(error.completed)}",
+                "Keep the completed PDFs.",
+                "Reopen the Activity and check its saved state before rendering again.",
+            ),
+        )
     except PacketRenderPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Rendering Partial Success",
             (
                 str(error),
                 f"Output: {error.result.output_path}",
-                "The PDF is durable; retrying will reconcile lifecycle state.",
+                "Reopen the Activity and check its saved state before rendering again.",
             ),
         )
     except Exception as error:
-        show_result("Packet Generation Error", (str(error),))
+        if not _show_packet_storage_problem(error):
+            show_result("Packet Generation Error", (str(error),))
 
 
 def _post_generation_open_menu(
@@ -1217,6 +1271,8 @@ def _render_generation(
     except (ReturnToMainMenu, QuitPDS):
         raise
     except PacketGenerationRenderPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Generation Rendering Incomplete",
             (
@@ -1227,6 +1283,8 @@ def _render_generation(
             ),
         )
     except PacketGenerationLifecyclePartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Generation Lifecycle Incomplete",
             (
@@ -1236,11 +1294,12 @@ def _render_generation(
                     "The PDFs are durable; canonical lifecycle reconciliation "
                     "is incomplete."
                 ),
-                "Retry the complete generation to reconcile lifecycle state.",
+                "Reopen the Activity and check its saved state before rendering again.",
             ),
         )
     except Exception as error:
-        show_result("Packet Generation Rendering Error", (str(error),))
+        if not _show_packet_storage_problem(error):
+            show_result("Packet Generation Rendering Error", (str(error),))
 
 
 def _choose_instance(
@@ -1348,16 +1407,19 @@ def _render_instance(
     except (ReturnToMainMenu, QuitPDS):
         raise
     except PacketRenderPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Rendering Partial Success",
             (
                 str(error),
                 f"Output: {error.result.output_path}",
-                "The PDF is durable; retry to reconcile lifecycle state.",
+                "Keep the PDF. Check the saved Activity before rendering again.",
             ),
         )
     except Exception as error:
-        show_result("Packet Rendering Error", (str(error),))
+        if not _show_packet_storage_problem(error):
+            show_result("Packet Rendering Error", (str(error),))
 
 
 def _resume_generation(activity: ActivitySummary) -> None:
@@ -1402,6 +1464,8 @@ def _resume_generation(activity: ActivitySummary) -> None:
     except (ReturnToMainMenu, QuitPDS):
         raise
     except PacketInstantiationPartialSuccessError as error:
+        if _show_packet_storage_problem(error):
+            return
         show_result(
             "Packet Generation Partial Success",
             (
@@ -1412,10 +1476,17 @@ def _resume_generation(activity: ActivitySummary) -> None:
                     f"Routes: {error.result.routes_verified}/"
                     f"{error.result.routes_expected}"
                 ),
+                (
+                    "After resolving the route problem, resume this "
+                    "existing generation."
+                    if error.stage == "route_reconciliation" else
+                    "Check the saved Activity before continuing this generation."
+                ),
             ),
         )
     except Exception as error:
-        show_result("Packet Generation Recovery Error", (str(error),))
+        if not _show_packet_storage_problem(error):
+            show_result("Packet Generation Recovery Error", (str(error),))
 
 
 __all__ = [

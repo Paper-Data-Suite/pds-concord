@@ -26,6 +26,7 @@ from concord.menu_prompts import (
     show_result,
     show_result_with_details,
     show_technical_details,
+    storage_recovery_guidance,
 )
 from concord.menu_ui import clear_screen, print_menu_header, print_navigation
 from concord.storage_errors import ConcordStorageError
@@ -46,6 +47,7 @@ from concord.storage_recovery_disposition import (
     RecoveryDisposition,
     inspect_recovery_disposition,
 )
+from concord.storage_recovery_guard import RecoveryGuardBusy, RecoveryGuardUnavailable
 from concord.storage_recovery_journal import Filesystem, RecoveryApproval
 from concord.storage_recovery_plan import RecoveryPlan, RecoveryPlanBlocked
 from concord.storage_recovery_prefix import PrefixRepair, complete_prefix_repair
@@ -130,9 +132,11 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
             "that changes can be saved.",
         ),
         "review_plan": (
-            "An interrupted save was found.",
-            "Concord has identified a supported recovery procedure.",
-            "Choose Save Recovery Review. Concord will guide you through recovery.",
+            "Files from a save need checking.",
+            "Concord found a possible recovery procedure, but another app may "
+            "still be saving this Activity.",
+            "Close other apps, pause sync and check again. "
+            "Then choose Save Recovery Review if still offered.",
         ),
         "review_retained": (
             "An approved recovery is waiting to finish.",
@@ -140,8 +144,8 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
             "Review and finish recovery before trying the classroom operation again.",
         ),
         "review_prefix": (
-            "A previous recovery was interrupted.",
-            "Concord can finish writing an incomplete recovery file.",
+            "An incomplete recovery file was found.",
+            "Concord can finish writing this file after confirming safe access.",
             "Review and repair that file first; finishing recovery is a separate step.",
         ),
         "review_bundle": (
@@ -260,9 +264,9 @@ def _next_steps(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         return stop_other_access
     if reviewed.kind == "review_plan":
         return (
-            "1. Choose 2 to save a small review file in a private local folder.",
-            "2. Choose 3 to open that review and approve the proposed recovery.",
-            "3. Choose 4 to finish recovery.",
+            *stop_other_access,
+            "5. If still offered, choose 2 to save a review in a private local folder.",
+            "6. Choose 3 to open and approve the review, then 4 to finish recovery.",
             "Check the Activity before repeating the classroom operation.",
         )
     if reviewed.kind == "review_bundle":
@@ -813,6 +817,11 @@ def _show_work(root: Path, work: ModuleWorkRef, state: MenuSessionContext) -> No
                     "Return to the Main Menu and review option 8, Teacher Settings.",
                     "No recovery action was approved in this review.",
                 ))
+            return
+        except (RecoveryGuardBusy, RecoveryGuardUnavailable) as error:
+            translated = storage_recovery_guidance(error)
+            assert translated is not None
+            show_result(*translated)
             return
         except (ConcordStorageError, WorkspaceRootError, OSError, ValueError):
             # A failed recovery may already have durable partial effects.

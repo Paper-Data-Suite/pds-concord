@@ -27,6 +27,10 @@ class ConcordStorageConflictError(ConcordStorageWriteError):
     pass
 
 
+class ConcordStorageRecoveryRequiredError(ConcordStorageConflictError):
+    """Unresolved save or recovery evidence prevents an ordinary write."""
+
+
 class ConcordStoragePartialSuccessError(ConcordStorageWriteError):
     def __init__(
         self,
