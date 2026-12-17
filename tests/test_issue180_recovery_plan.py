@@ -169,7 +169,7 @@ def test_healthy_work_does_not_generate_recovery_plan(storage_case):
 @pytest.mark.parametrize(
     "extra", [
         "legacy_fence", "catalog_fence", "foreign_owner",
-        "unknown_path", "unrelated_orphan", "pointer_temp",
+        "unknown_path", "unrelated_orphan", "temp_directory",
     ],
 )
 def test_unsafe_or_unexplained_state_blocks_plan(storage_case, monkeypatch, extra):
@@ -188,7 +188,7 @@ def test_unsafe_or_unexplained_state_blocks_plan(storage_case, monkeypatch, extr
     elif extra == "unrelated_orphan":
         snapshot_path(root, work, 3).write_bytes(b"unrelated")
     else:
-        (state_path(root, work) / ".current.json.other.tmp").write_bytes(b"temp")
+        (state_path(root, work) / ".current.json.other.tmp").mkdir()
     before = _inventory(root)
     with pytest.raises(RecoveryPlanBlocked):
         prepare_recovery_plan(root, work)

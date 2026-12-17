@@ -14,7 +14,11 @@ from pds_core.routing_models import ModuleWorkRef, module_work_ref_from_dict
 
 from concord.storage_errors import ConcordStorageError
 from concord.storage_paths import work_root
-from concord.storage_recovery_diagnostics import _expected, _safe_ancestors
+from concord.storage_recovery_diagnostics import (
+    _POINTER_TEMP,
+    _expected,
+    _safe_ancestors,
+)
 from concord.storage_recovery_execution import _regular_bytes
 from concord.storage_recovery_finalization import (
     RecoveryCompletion,
@@ -120,13 +124,17 @@ def _entry(value: object) -> PlanEntry:
     _require(len(identity) == 8, "recovery.retained.identity")
     labels = {
         "file": {"committed", "unpublished", "transaction_evidence",
-                 "lock_unknown", "unclassified"},
+                 "lock_unknown", "unclassified", "pointer_temp"},
         "directory": {"directory", "unpublished_directory"},
         "guard": {"guard"},
         "derived": {"derived"},
         "archive": {"recovery_archive"},
     }
     _require(label in labels.get(kind, set()), "recovery.retained.entry_kind")
+    _require(
+        label != "pointer_temp" or _POINTER_TEMP.fullmatch(name) is not None,
+        "recovery.retained.pointer_temp_name",
+    )
     _require(
         (kind == "file" and size is not None and digest is not None)
         or (kind == "guard" and size == 0 and digest is None)
@@ -160,7 +168,7 @@ def _decode(
     _require(
         mode in {
             "initial_prepublication", "preserve_base", "preserve_published",
-            "owner_only", "publication_only",
+            "owner_only", "publication_only", "pointer_cleanup",
         },
         "recovery.retained.mode",
     )

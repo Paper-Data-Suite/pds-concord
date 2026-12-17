@@ -163,6 +163,13 @@ def _summary(reviewed: RecoveryDisposition) -> tuple[str, ...]:
         ),
     }
     status, problem, next_step = messages[reviewed.kind]
+    if (reviewed.kind == "review_plan" and reviewed.plan is not None
+            and reviewed.plan.mode == "pointer_cleanup"):
+        status = "Files left over from saving were found."
+        problem = (
+            "Your saved records were verified. Concord can move these leftover "
+            "files into a recovery archive without changing your saved records."
+        )
     if reviewed.kind == "operator_required":
         problem = {
             "transaction_unproven": (

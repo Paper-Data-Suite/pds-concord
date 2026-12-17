@@ -167,7 +167,8 @@ def _classify(
         if labels["recovery"] != "unknown":
             return _escalate(observation, "unsupported_namespace")
         return _pending(root, work, observation, standards_library)
-    if observation.transaction_phase == "none":
+    if (observation.transaction_phase == "none"
+            and "pointer_temp" not in labels.values()):
         if any(
             label in {"unpublished", "unpublished_directory", "pointer_temp"}
             for label in labels.values()

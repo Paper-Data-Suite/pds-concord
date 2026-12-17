@@ -55,7 +55,7 @@ def test_disposition_offers_review_of_exact_plan(storage_case, monkeypatch, publ
     ("foreign", "transaction_unproven"),
     ("unknown_path", "unsupported_namespace"),
     ("unrelated_orphan", "unexplained_material"),
-    ("pointer_temp", "unexplained_material"),
+    ("temp_directory", "unsupported_namespace"),
     ("catalog", "catalog_fence"),
     ("pointer_damage", "committed_history_unverified"),
     ("missing_pointer", "initial_state_unproven"),
@@ -87,8 +87,8 @@ def test_unproven_evidence_never_becomes_an_action(
         (unknown / "private.txt").write_bytes(b"private synthetic payload")
     elif damage == "unrelated_orphan":
         snapshot_path(root, work, 3).write_bytes(b"unexplained")
-    elif damage == "pointer_temp":
-        (state / ".current.json.unknown.tmp").write_bytes(b"unexplained")
+    elif damage == "temp_directory":
+        (state / ".current.json.unknown.tmp").mkdir()
     elif damage == "catalog":
         catalog_lock_path(root, work).write_bytes(b"unproven catalog")
     elif damage == "pointer_damage":

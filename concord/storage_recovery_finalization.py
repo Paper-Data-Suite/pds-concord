@@ -18,7 +18,12 @@ from pathlib import Path, PurePosixPath
 from concord.storage import _fsync_directory_if_supported, _write_exclusive
 from concord.storage_errors import ConcordStorageError
 from concord.storage_paths import work_root
-from concord.storage_recovery_diagnostics import _expected, _safe_ancestors, _unsafe
+from concord.storage_recovery_diagnostics import (
+    _POINTER_TEMP,
+    _expected,
+    _safe_ancestors,
+    _unsafe,
+)
 from concord.storage_recovery_execution import (
     PreservationReceipt,
     _regular_bytes,
@@ -107,24 +112,37 @@ def _check_action_scope(plan: RecoveryPlan) -> None:
         "recovery.finalize.duplicate_action",
     )
     fences = tuple(a.source for a in plan.actions if a.kind == "finalize_fence")
+    temporary_actions = tuple(
+        action for action in plan.actions
+        if _POINTER_TEMP.fullmatch(action.source)
+    )
+    ordinary_count = len(plan.actions) - len(temporary_actions)
     _require(
-        fences == tuple(name for name in _FENCES if name in entries)
-        and _FENCES[-1] in fences,
+        fences == tuple(name for name in _FENCES if name in entries),
         "recovery.finalize.fence_scope",
     )
-    if plan.mode == "owner_only":
+    if plan.mode == "pointer_cleanup":
         _require(
-            fences == (_FENCES[-1],) and len(plan.actions) == 1,
-            "recovery.finalize.owner_only_scope",
-        )
-    elif plan.mode == "publication_only":
-        _require(
-            fences == _FENCES[1:] and len(plan.actions) == 2
-            and plan.current_revision is not None,
-            "recovery.finalize.publication_only_scope",
+            not fences and ordinary_count == 0 and bool(temporary_actions)
+            and plan.current_revision is not None
+            and plan.current_snapshot_sha256 is not None,
+            "recovery.finalize.pointer_cleanup_scope",
         )
     else:
-        _require(_FENCES[0] in fences, "recovery.finalize.prepared_required")
+        _require(_FENCES[-1] in fences, "recovery.finalize.fence_scope")
+        if plan.mode == "owner_only":
+            _require(
+                fences == (_FENCES[-1],) and ordinary_count == 1,
+                "recovery.finalize.owner_only_scope",
+            )
+        elif plan.mode == "publication_only":
+            _require(
+                fences == _FENCES[1:] and ordinary_count == 2
+                and plan.current_revision is not None,
+                "recovery.finalize.publication_only_scope",
+            )
+        else:
+            _require(_FENCES[0] in fences, "recovery.finalize.prepared_required")
     prefix = f"recovery/{plan.transaction_token}/preserved/"
     for action in plan.actions:
         path = PurePosixPath(action.source)
@@ -136,6 +154,14 @@ def _check_action_scope(plan: RecoveryPlan) -> None:
         )
         entry = entries[action.source]
         _require(entry.classification != "committed", "recovery.finalize.committed")
+        if _POINTER_TEMP.fullmatch(action.source):
+            _require(
+                action.kind == "preserve_file"
+                and entry.classification == "pointer_temp"
+                and plan.current_revision is not None
+                and plan.current_snapshot_sha256 is not None,
+                "recovery.finalize.pointer_temp_scope",
+            )
         if action.kind == "remove_empty_directory":
             _require(
                 action.source.startswith("records/")
@@ -156,7 +182,8 @@ def _check_action_scope(plan: RecoveryPlan) -> None:
             if action.kind == "preserve_file":
                 _require(
                     action.source == "work.json"
-                    or action.source.startswith(("records/", "snapshots/")),
+                    or action.source.startswith(("records/", "snapshots/"))
+                    or _POINTER_TEMP.fullmatch(action.source) is not None,
                     "recovery.finalize.academic_scope",
                 )
 

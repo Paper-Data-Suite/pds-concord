@@ -35,7 +35,7 @@ from concord.storage_transaction import (
 
 PlanMode = Literal[
     "initial_prepublication", "preserve_base", "preserve_published", "owner_only",
-    "publication_only",
+    "publication_only", "pointer_cleanup",
 ]
 ActionKind = Literal["preserve_file", "remove_empty_directory", "finalize_fence"]
 
@@ -147,23 +147,60 @@ def _construct(
         _GUARD in before and before[_GUARD].kind == "guard",
         "recovery.plan.guard_unavailable",
     )
-    _require(
-        observation.transaction_phase in {
-            "prepared", "publication_attempted", "owner_only", "publication_only",
-        },
-        "recovery.plan.transaction_unproven",
-    )
-    owner = _checked_bytes(state, before, _FENCE)
-    token = owner_token(owner, work, "canonical_commit")
-    _require(
-        strict_json_loads(owner)["host"] == socket.gethostname(),
-        "recovery.plan.foreign_owner",
-    )
+    # With verified committed closure, recognized root-level pointer temps
+    # are noncanonical. Their bytes are never evidence of ownership or
+    # publication. Preserve them through exact review, not automatic deletion.
+    pointer_files = {
+        entry.relative_path for entry in observation.entries
+        if entry.classification == "pointer_temp"
+    }
+    cleanup = observation.transaction_phase == "none" and bool(pointer_files)
     committed = set(observation.committed_paths)
     files: set[str]
     mode: PlanMode
     intended: set[str]
-    if observation.transaction_phase == "owner_only":
+    if cleanup:
+        _require(
+            observation.closure_status == "verified",
+            "recovery.plan.committed_closure_unverified",
+        )
+        # No writer token exists. Bind a deterministic journal identity to
+        # the workspace and observed objects, excluding state-directory
+        # timestamps that change when a review is admitted.
+        token = hashlib.sha256(canonical_json_bytes({
+            "purpose": "pointer_cleanup",
+            "state": str(state),
+            "state_identity": before["."].identity[:2],
+            "current_pointer": before["current.json"].digest,
+            "guard": before[_GUARD].identity,
+            "archive": (
+                before["recovery-history"].identity
+                if "recovery-history" in before else None
+            ),
+            "temporary_files": [
+                (name, before[name].identity, before[name].digest)
+                for name in sorted(pointer_files)
+            ],
+        })).hexdigest()[:32]
+    else:
+        _require(
+            observation.transaction_phase in {
+                "prepared", "publication_attempted", "owner_only",
+                "publication_only",
+            },
+            "recovery.plan.transaction_unproven",
+        )
+        owner = _checked_bytes(state, before, _FENCE)
+        token = owner_token(owner, work, "canonical_commit")
+        _require(
+            strict_json_loads(owner)["host"] == socket.gethostname(),
+            "recovery.plan.foreign_owner",
+        )
+    if cleanup:
+        mode = "pointer_cleanup"
+        intended = set()
+        files = set()
+    elif observation.transaction_phase == "owner_only":
         # No ownership of orphan bytes is implied by owner metadata.
         # Only the reviewed owner fence may be preserved and cleared.
         _require(
@@ -263,14 +300,14 @@ def _construct(
                     )
                 mode = "preserve_published"
                 files = set()
+    files |= pointer_files
     _require(not (files & committed), "recovery.plan.committed_action")
     _require(
         all(before[name].kind == "file" for name in files),
         "recovery.plan.unsupported_path",
     )
-    # Do not infer ownership of unrelated pointer temporary files or orphans.
-    # They need separate, explicitly reviewed qualification before relocation.
-    fence_paths = {_FENCE}
+    # Unexplained academic files and other names still block the plan.
+    fence_paths = set() if cleanup else {_FENCE}
     if _PREPARED in before:
         fence_paths.add(_PREPARED)
     if _PUBLICATION in before:
