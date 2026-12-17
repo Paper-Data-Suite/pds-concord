@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 from issue180_crash_witness import paused_writer
 from test_issue180_menu_recovery import _filesystem, _launch
-from test_issue180_pointer_cleanup import FIXTURE, _CHILD
+from test_issue180_pointer_cleanup import _CHILD, FIXTURE
 from test_issue180_recovery_journal import _approved
 from test_issue180_recovery_plan import _interrupted, _inventory
 from test_issue180_recovery_restart import _wait_for_marker
